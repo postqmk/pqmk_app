@@ -1,0 +1,202 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+
+import DeviceSwitcher from '@/components/DeviceSwitcher.vue'
+import PageHeader from '@/components/PageHeader.vue'
+import ThemePicker from '@/components/ThemePicker.vue'
+import { forgetDefinition, isBundled, readDefinitionFile } from '@/definitions'
+import { KEYCODES_VERSION, KEYCODES_VERSION_BCD } from '@/keycodes'
+import { deviceLabel, hex4, useConnectionStore } from '@/stores/connection'
+import { useToastStore } from '@/stores/toast'
+import { pickFile } from '@/util/files'
+
+const connection = useConnectionStore()
+const toast = useToastStore()
+const router = useRouter()
+
+function bcd(v: number): string {
+  return `${(v >>> 24) & 0xff}.${(v >>> 16) & 0xff}.${v & 0xffff}`
+}
+
+const rows = computed(() => {
+  const d = connection.device
+  if (!d) return []
+  const list: [string, string][] = [
+    ['Keyboard', deviceLabel(d)],
+    ['USB IDs', `${hex4(d.vendorId)}:${hex4(d.productId)}`],
+    ['VIA protocol', String(connection.protocolVersion)],
+  ]
+  if (connection.firmwareVersion !== null)
+    list.push(['Firmware version (VIA)', `0x${connection.firmwareVersion.toString(16)}`])
+  if (connection.keycodesVersion !== null) list.push(['Keycodes', bcd(connection.keycodesVersion)])
+  return list
+})
+
+const keycodesMismatch = computed(
+  () => connection.keycodesVersion !== null && connection.keycodesVersion !== KEYCODES_VERSION_BCD,
+)
+const bundled = computed(() => (connection.definition ? isBundled(connection.definition) : false))
+
+async function identify() {
+  try {
+    await connection.identify()
+  } catch (e) {
+    toast.error(e)
+  }
+}
+
+async function replaceDefinition() {
+  const file = await pickFile('.json,application/json')
+  if (!file) return
+  try {
+    await connection.useDefinition(await readDefinitionFile(file))
+    toast.show('Definition loaded')
+  } catch (e) {
+    toast.error(e, 'Could not use the definition')
+  }
+}
+
+async function forget() {
+  const d = connection.device
+  if (!d) return
+  forgetDefinition(d.vendorId, d.productId)
+  await connection.connect(d)
+  if (connection.status !== 'ready') await router.push('/')
+}
+
+async function disconnect() {
+  await connection.disconnect()
+  await router.push('/')
+}
+</script>
+
+<template>
+  <main class="page">
+    <PageHeader title="Settings">
+      <DeviceSwitcher v-if="connection.ready" />
+      <template v-if="connection.ready" #actions>
+        <button type="button" class="btn btn-outlined" @click="identify">Flash lights</button>
+        <button type="button" class="btn btn-tonal" @click="disconnect">Disconnect</button>
+      </template>
+    </PageHeader>
+
+    <section class="card appearance" aria-labelledby="theme-title">
+      <div class="title-row">
+        <h2 id="theme-title">Theme</h2>
+        <span class="body-small"
+          >Applies to every screen right away, and is remembered in this browser</span
+        >
+      </div>
+      <ThemePicker />
+    </section>
+
+    <div v-if="connection.ready" class="grid">
+      <section class="card info">
+        <h2>Keyboard</h2>
+        <dl>
+          <template v-for="[name, value] in rows" :key="name">
+            <dt>{{ name }}</dt>
+            <dd>{{ value }}</dd>
+          </template>
+        </dl>
+        <p v-if="keycodesMismatch" class="body-small warn">
+          The firmware uses keycodes {{ bcd(connection.keycodesVersion ?? 0) }}; this app knows
+          {{ KEYCODES_VERSION }}. Newer keycodes show as numbers.
+        </p>
+      </section>
+
+      <section class="card info">
+        <h2>Definition</h2>
+        <dl v-if="connection.definition">
+          <dt>Name</dt>
+          <dd>{{ connection.definition.name }}</dd>
+          <dt>Matrix</dt>
+          <dd>{{ connection.definition.matrix.rows }} × {{ connection.definition.matrix.cols }}</dd>
+          <dt>Source</dt>
+          <dd>{{ bundled ? 'Comes with the app' : 'Loaded in this browser' }}</dd>
+        </dl>
+        <p class="body-small">
+          The definition describes the keyboard’s layout and settings menus, in VIA’s v3 format.
+          Load a newer one if the keyboard’s firmware changed.
+        </p>
+        <div class="actions">
+          <button type="button" class="btn btn-outlined" @click="replaceDefinition">
+            Load definition…
+          </button>
+          <button v-if="!bundled" type="button" class="btn btn-text" @click="forget">Forget</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.appearance {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.title-row .body-small {
+  color: var(--on-surface-variant);
+}
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+
+dt {
+  color: var(--on-surface);
+}
+
+dd {
+  margin: 0;
+  text-align: right;
+  color: var(--on-surface-variant);
+}
+
+p {
+  margin: 0;
+}
+
+.warn {
+  color: var(--warning);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+</style>
