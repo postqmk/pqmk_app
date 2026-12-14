@@ -14,6 +14,7 @@ import {
 import { buildLayout, type ViaDefinition } from '@/via/definition'
 import { ViaClient, ViaUnhandledError } from '@/via/protocol'
 import { useKeymapStore } from './keymap'
+import { useMacrosStore } from './macros'
 
 /** VIA protocol 12 introduced the keycode values this app uses. */
 export const MIN_VIA_PROTOCOL = 12
@@ -83,6 +84,7 @@ export const useConnectionStore = defineStore('connection', () => {
     firmwareVersion.value = null
     keycodesVersion.value = null
     useKeymapStore().reset()
+    useMacrosStore().reset()
   }
 
   function lost() {
@@ -169,6 +171,7 @@ export const useConnectionStore = defineStore('connection', () => {
     firmwareVersion.value = await optional(() => client.getFirmwareVersion())
     keycodesVersion.value = await optional(() => client.getKeycodesVersion())
     await useKeymapStore().load()
+    await useMacrosStore().loadCount()
     status.value = 'ready'
     error.value = null
   }

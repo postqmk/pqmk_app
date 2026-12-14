@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+import { useMacrosStore } from '@/stores/macros'
 import { useConnectionStore } from '@/stores/connection'
 import ConnectView from '@/views/ConnectView.vue'
 
@@ -11,6 +12,12 @@ const router = createRouter({
       path: '/keymap',
       name: 'keymap',
       component: () => import('@/views/KeymapView.vue'),
+      meta: { keyboard: true },
+    },
+    {
+      path: '/macros',
+      name: 'macros',
+      component: () => import('@/views/MacrosView.vue'),
       meta: { keyboard: true },
     },
     {
@@ -26,6 +33,7 @@ const router = createRouter({
 router.beforeEach((to) => {
   const connection = useConnectionStore()
   if (to.meta.keyboard && !connection.ready) return { name: 'connect' }
+  if (to.name === 'macros' && !useMacrosStore().count) return { name: 'keymap' }
 })
 
 export default router

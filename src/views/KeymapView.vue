@@ -21,12 +21,14 @@ import {
 } from '@/keycodes'
 import { useConnectionStore } from '@/stores/connection'
 import { useKeymapStore, type SavedLayout } from '@/stores/keymap'
+import { useMacrosStore } from '@/stores/macros'
 import { useToastStore } from '@/stores/toast'
 import type { LayoutKey } from '@/via/definition'
 import { downloadJson, pickFile } from '@/util/files'
 
 const connection = useConnectionStore()
 const keymap = useKeymapStore()
+const macros = useMacrosStore()
 const toast = useToastStore()
 
 const layers = computed(() =>
@@ -36,7 +38,7 @@ const layers = computed(() =>
 const categories = computed(() =>
   pickerCategories({
     layerCount: keymap.layerCount,
-    macroCount: 0,
+    macroCount: macros.count,
     lighting: !!connection.definition?.keycodes?.includes('qmk_lighting'),
     customKeycodes: connection.definition?.customKeycodes,
   }),
@@ -232,7 +234,7 @@ async function setOption(group: number, event: Event) {
       confirm-label="Write to keyboard"
       @confirm="doImport"
     >
-      This replaces the keymap on the keyboard with the
+      This replaces the keymap{{ importing?.macros ? ' and macros' : '' }} on the keyboard with the
       layout from the file{{ importing ? ` (${importing.name})` : '' }}. Changes are written
       straight away.
     </ConfirmDialog>

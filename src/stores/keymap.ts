@@ -12,6 +12,7 @@ import {
 } from '@/via/definition'
 import { ViaUnhandledError } from '@/via/protocol'
 import { useConnectionStore } from './connection'
+import { useMacrosStore } from './macros'
 
 /** One change, kept for undo. */
 type Edit =
@@ -26,6 +27,7 @@ export interface SavedLayout {
   name: string
   vendorProductId: number
   layers: string[][]
+  macros?: string[]
   encoders?: [string, string][][]
 }
 
@@ -230,10 +232,12 @@ export const useKeymapStore = defineStore('keymap', () => {
     const def = connection.definition
     if (!def) throw new Error('No keyboard connected')
     const ctx = context.value
+    const macros = useMacrosStore()
     return {
       name: def.name,
       vendorProductId: vendorProductId(def),
       layers: keymap.value.map((rows) => rows.flat().map((code) => keycodeToString(code, ctx))),
+      ...(macros.loaded ? { macros: macros.asText() } : {}),
       ...(encodersSupported.value
         ? {
             encoders: encoders.value.map((row) =>
@@ -280,6 +284,7 @@ export const useKeymapStore = defineStore('keymap', () => {
           }
         }
       }
+      if (saved.macros) await useMacrosStore().importText(saved.macros)
     } finally {
       busy.value = false
     }

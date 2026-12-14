@@ -14,6 +14,7 @@ A dongle with different USB IDs can use the keyboard’s VIA definition.
 
 - **Keymap** supports layers, encoder actions, layout options, tap and hold actions, undo, redo and VIA layout
   files. VIA edits go straight to the keyboard. Export before replacing a layout.
+- **Macros** edits VIA-format macros as steps or text.
 - **Settings** shows keyboard details, keymap reset, VIA definition controls and colour themes.
 
 ## Keycodes
