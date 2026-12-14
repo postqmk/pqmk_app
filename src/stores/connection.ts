@@ -11,8 +11,9 @@ import {
   isRawHidInterface,
   isWebHidSupported,
 } from '@/hid/transport'
-import type { ViaDefinition } from '@/via/definition'
+import { buildLayout, type ViaDefinition } from '@/via/definition'
 import { ViaClient, ViaUnhandledError } from '@/via/protocol'
+import { useKeymapStore } from './keymap'
 
 /** VIA protocol 12 introduced the keycode values this app uses. */
 export const MIN_VIA_PROTOCOL = 12
@@ -43,6 +44,7 @@ export const useConnectionStore = defineStore('connection', () => {
   const keycodesVersion = ref<number | null>(null)
   let transport: DeviceTransport | null = null
 
+  const layout = computed(() => (definition.value ? buildLayout(definition.value) : null))
   const ready = computed(() => status.value === 'ready')
 
   async function refreshDevices() {
@@ -80,6 +82,7 @@ export const useConnectionStore = defineStore('connection', () => {
     protocolVersion.value = 0
     firmwareVersion.value = null
     keycodesVersion.value = null
+    useKeymapStore().reset()
   }
 
   function lost() {
@@ -165,6 +168,7 @@ export const useConnectionStore = defineStore('connection', () => {
     definition.value = def
     firmwareVersion.value = await optional(() => client.getFirmwareVersion())
     keycodesVersion.value = await optional(() => client.getKeycodesVersion())
+    await useKeymapStore().load()
     status.value = 'ready'
     error.value = null
   }
@@ -181,6 +185,7 @@ export const useConnectionStore = defineStore('connection', () => {
     error,
     via,
     definition,
+    layout,
     ready,
     protocolVersion,
     firmwareVersion,

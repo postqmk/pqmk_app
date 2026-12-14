@@ -23,11 +23,11 @@ const simulatePage = import.meta.env.DEV
   ? new URLSearchParams(location.search).get('simulate')
   : null
 
-// Once a keyboard is ready, show its settings
+// Once a keyboard is ready, go to its keymap
 watch(
   () => connection.status,
   (status, before) => {
-    if (status === 'ready' && before !== 'ready') void router.push(`/${simulatePage || 'settings'}`)
+    if (status === 'ready' && before !== 'ready') void router.push(`/${simulatePage || 'keymap'}`)
   },
 )
 
@@ -137,7 +137,7 @@ async function useKnown() {
       <template v-else-if="connection.ready && connection.device">
         <h2>{{ deviceLabel(connection.device) }} is connected</h2>
         <div class="actions">
-          <RouterLink to="/settings" class="btn btn-filled">Open settings</RouterLink>
+          <RouterLink to="/keymap" class="btn btn-filled">Open keymap</RouterLink>
           <button type="button" class="btn btn-text" @click="connection.disconnect()">
             Disconnect
           </button>

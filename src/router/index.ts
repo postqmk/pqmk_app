@@ -8,6 +8,12 @@ const router = createRouter({
   routes: [
     { path: '/', name: 'connect', component: ConnectView },
     {
+      path: '/keymap',
+      name: 'keymap',
+      component: () => import('@/views/KeymapView.vue'),
+      meta: { keyboard: true },
+    },
+    {
       path: '/settings',
       name: 'settings',
       component: () => import('@/views/SettingsView.vue'),

@@ -12,7 +12,9 @@ A dongle with different USB IDs can use the keyboard’s VIA definition.
 
 ## Editing
 
-- **Settings** shows keyboard details, VIA definition controls and colour themes.
+- **Keymap** supports layers, encoder actions, layout options, tap and hold actions, undo, redo and VIA layout
+  files. VIA edits go straight to the keyboard. Export before replacing a layout.
+- **Settings** shows keyboard details, keymap reset, VIA definition controls and colour themes.
 
 ## Keycodes
 
@@ -34,7 +36,7 @@ npm run format       # Prettier
 npm run build        # type-check and production build
 ```
 
-Open `/?simulate=settings` to connect the simulated keyboard in development.
+Open `/?simulate=keymap` to connect the simulated keyboard in development.
 
 ## License
 

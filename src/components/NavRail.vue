@@ -2,12 +2,18 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import { useConnectionStore } from '@/stores/connection'
 import AppIcon from './AppIcon.vue'
 import type { IconName } from './icons'
 import PqmkLogo from './PqmkLogo.vue'
 
+const connection = useConnectionStore()
+
 const items = computed(() => {
   const list: { name: string; icon: IconName; to: string }[] = []
+  if (connection.ready) {
+    list.push({ name: 'Keymap', icon: 'keymap', to: '/keymap' })
+  }
   list.push({ name: 'Settings', icon: 'settings', to: '/settings' })
   return list
 })

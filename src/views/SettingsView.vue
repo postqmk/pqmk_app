@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DeviceSwitcher from '@/components/DeviceSwitcher.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
 import { forgetDefinition, isBundled, readDefinitionFile } from '@/definitions'
 import { KEYCODES_VERSION, KEYCODES_VERSION_BCD } from '@/keycodes'
 import { deviceLabel, hex4, useConnectionStore } from '@/stores/connection'
+import { useKeymapStore } from '@/stores/keymap'
 import { useToastStore } from '@/stores/toast'
 import { pickFile } from '@/util/files'
 
 const connection = useConnectionStore()
+const keymap = useKeymapStore()
 const toast = useToastStore()
 const router = useRouter()
+
+const confirmReset = ref(false)
 
 function bcd(v: number): string {
   return `${(v >>> 24) & 0xff}.${(v >>> 16) & 0xff}.${v & 0xffff}`
@@ -30,6 +35,7 @@ const rows = computed(() => {
   if (connection.firmwareVersion !== null)
     list.push(['Firmware version (VIA)', `0x${connection.firmwareVersion.toString(16)}`])
   if (connection.keycodesVersion !== null) list.push(['Keycodes', bcd(connection.keycodesVersion)])
+  list.push(['Layers', String(keymap.layerCount)])
   return list
 })
 
@@ -63,6 +69,15 @@ async function forget() {
   forgetDefinition(d.vendorId, d.productId)
   await connection.connect(d)
   if (connection.status !== 'ready') await router.push('/')
+}
+
+async function resetKeymap() {
+  try {
+    await keymap.resetToDefaults()
+    toast.show('Keymap reset to the firmware’s')
+  } catch (e) {
+    toast.error(e)
+  }
 }
 
 async function disconnect() {
@@ -127,7 +142,30 @@ async function disconnect() {
           <button v-if="!bundled" type="button" class="btn btn-text" @click="forget">Forget</button>
         </div>
       </section>
+
+      <section class="card info">
+        <h2>Keymap</h2>
+        <p class="body-small">
+          Put back the keymap the firmware was built with, on every layer. Macros and lighting stay
+          as they are.
+        </p>
+        <div class="actions">
+          <button type="button" class="btn btn-danger" @click="confirmReset = true">
+            Reset keymap
+          </button>
+        </div>
+      </section>
     </div>
+
+    <ConfirmDialog
+      v-model="confirmReset"
+      title="Reset keymap?"
+      confirm-label="Reset"
+      danger
+      @confirm="resetKeymap"
+    >
+      Every layer goes back to the firmware’s default keymap. Export your layout first to keep it.
+    </ConfirmDialog>
   </main>
 </template>
 
