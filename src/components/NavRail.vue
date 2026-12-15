@@ -16,6 +16,7 @@ const items = computed(() => {
   if (connection.ready) {
     list.push({ name: 'Keymap', icon: 'keymap', to: '/keymap' })
     if (macros.count > 0) list.push({ name: 'Macros', icon: 'macros', to: '/macros' })
+    if (connection.menus.length) list.push({ name: 'Lighting', icon: 'lighting', to: '/lighting' })
   }
   list.push({ name: 'Settings', icon: 'settings', to: '/settings' })
   return list

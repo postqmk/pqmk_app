@@ -15,6 +15,12 @@ const router = createRouter({
       meta: { keyboard: true },
     },
     {
+      path: '/lighting',
+      name: 'lighting',
+      component: () => import('@/views/LightingView.vue'),
+      meta: { keyboard: true },
+    },
+    {
       path: '/macros',
       name: 'macros',
       component: () => import('@/views/MacrosView.vue'),
@@ -34,6 +40,7 @@ router.beforeEach((to) => {
   const connection = useConnectionStore()
   if (to.meta.keyboard && !connection.ready) return { name: 'connect' }
   if (to.name === 'macros' && !useMacrosStore().count) return { name: 'keymap' }
+  if (to.name === 'lighting' && !connection.menus.length) return { name: 'keymap' }
 })
 
 export default router

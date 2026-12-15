@@ -12,8 +12,10 @@ import {
   isWebHidSupported,
 } from '@/hid/transport'
 import { buildLayout, type ViaDefinition } from '@/via/definition'
+import { resolveMenus } from '@/via/menus'
 import { ViaClient, ViaUnhandledError } from '@/via/protocol'
 import { useKeymapStore } from './keymap'
+import { useLightingStore } from './lighting'
 import { useMacrosStore } from './macros'
 
 /** VIA protocol 12 introduced the keycode values this app uses. */
@@ -46,6 +48,7 @@ export const useConnectionStore = defineStore('connection', () => {
   let transport: DeviceTransport | null = null
 
   const layout = computed(() => (definition.value ? buildLayout(definition.value) : null))
+  const menus = computed(() => resolveMenus(definition.value?.menus))
   const ready = computed(() => status.value === 'ready')
 
   async function refreshDevices() {
@@ -84,6 +87,7 @@ export const useConnectionStore = defineStore('connection', () => {
     firmwareVersion.value = null
     keycodesVersion.value = null
     useKeymapStore().reset()
+    useLightingStore().reset()
     useMacrosStore().reset()
   }
 
@@ -96,6 +100,11 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function disconnect() {
+    // Lighting changes waiting for their save still go to the keyboard
+    if (transport)
+      await useLightingStore()
+        .save()
+        .catch(() => undefined)
     const t = transport
     transport = null
     device.value = null
@@ -189,6 +198,7 @@ export const useConnectionStore = defineStore('connection', () => {
     via,
     definition,
     layout,
+    menus,
     ready,
     protocolVersion,
     firmwareVersion,
