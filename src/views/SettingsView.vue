@@ -10,11 +10,13 @@ import { forgetDefinition, isBundled, readDefinitionFile } from '@/definitions'
 import { KEYCODES_VERSION, KEYCODES_VERSION_BCD } from '@/keycodes'
 import { deviceLabel, hex4, useConnectionStore } from '@/stores/connection'
 import { useKeymapStore } from '@/stores/keymap'
+import { useSuperLumiStore } from '@/stores/superlumi'
 import { useToastStore } from '@/stores/toast'
 import { pickFile } from '@/util/files'
 
 const connection = useConnectionStore()
 const keymap = useKeymapStore()
+const superlumi = useSuperLumiStore()
 const toast = useToastStore()
 const router = useRouter()
 
@@ -36,6 +38,12 @@ const rows = computed(() => {
     list.push(['Firmware version (VIA)', `0x${connection.firmwareVersion.toString(16)}`])
   if (connection.keycodesVersion !== null) list.push(['Keycodes', bcd(connection.keycodesVersion)])
   list.push(['Layers', String(keymap.layerCount)])
+  list.push([
+    'SuperLumi',
+    superlumi.supported
+      ? `protocol ${superlumi.info?.protocol}`
+      : (superlumi.unusable ?? 'not supported'),
+  ])
   return list
 })
 

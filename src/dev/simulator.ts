@@ -1,6 +1,6 @@
 /**
  * A simulated R87 Pro for development (`npm run dev`, then "Use the simulator" on the connect page): answers VIA
- * commands from memory, so the pages can be tried without a keyboard. Not part of production builds.
+ * and SuperLumi commands from memory, so the pages can be tried without a keyboard. Not part of production builds.
  */
 import { padPacket, type DeviceTransport, type ReplyFilter } from '@/hid/transport'
 import { parseKeycode } from '@/keycodes'
@@ -71,6 +71,10 @@ export class SimulatedKeyboard implements DeviceTransport {
     ['2:3', [128]],
     ['2:4', [0, 255]],
   ])
+  private upload = new Uint8Array()
+  private script = new Uint8Array()
+  private polls = 0
+  private token = 0
 
   constructor() {
     this.reset()
@@ -91,7 +95,8 @@ export class SimulatedKeyboard implements DeviceTransport {
   async exchange(packet: Uint8Array, accept: ReplyFilter): Promise<Uint8Array> {
     await new Promise((resolve) => setTimeout(resolve, 2))
     const reply = padPacket(packet)
-    this.via(packet, reply)
+    if (packet[0] === 0xf5) this.superlumi(packet, reply)
+    else this.via(packet, reply)
     if (!accept(reply)) throw new Error('The simulator’s reply was not accepted')
     return reply
   }
@@ -175,6 +180,55 @@ export class SimulatedKeyboard implements DeviceTransport {
         break
       default:
         r[0] = 0xff
+    }
+  }
+
+  private superlumi(p: Uint8Array, r: Uint8Array) {
+    const le16 = (at: number) => p[at]! | (p[at + 1]! << 8)
+    const le32 = (at: number) => (le16(at) | (le16(at + 2) << 16)) >>> 0
+    switch (p[1]) {
+      case 0:
+        r.set(
+          [7, 0x00, 0x08, 0x00, 0x04, 121, ROWS, COLS, this.script.length ? 1 : 0, 0, 1, 1, 3, 3],
+          3,
+        )
+        break
+      case 1:
+        this.upload = new Uint8Array(le16(3))
+        break
+      case 2:
+        this.upload.set(p.subarray(6, 6 + p[5]!), le16(3))
+        break
+      case 3:
+        // Bytes 3-6 are the tag, which the reply keeps; 7-10 the token, which it leaves out
+        this.token = le32(7)
+        r.fill(0, 7, 11)
+        this.polls = 0
+        r[2] = 0x87
+        break
+      case 6: {
+        const token = le32(7)
+        r.fill(0, 7, 11)
+        if (token !== this.token) r[2] = 0x83
+        else if (this.polls++ < 25) {
+          r[2] = 0x87
+          r[7] = this.polls > 5 ? 1 : 0 // the keys count once the blink has shown for a while
+        } else this.script = this.upload
+        break
+      }
+      case 7:
+        r.set(this.upload.subarray(le16(3), le16(3) + p[5]!), 6)
+        break
+      case 4: {
+        const n = this.script.length
+        r.set([n & 0xff, n >> 8, this.script[n - 2] ?? 0, this.script[n - 1] ?? 0], 3)
+        break
+      }
+      case 5:
+        this.script = new Uint8Array()
+        break
+      default:
+        r[2] = 0x80
     }
   }
 }

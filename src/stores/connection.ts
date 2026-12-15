@@ -11,12 +11,14 @@ import {
   isRawHidInterface,
   isWebHidSupported,
 } from '@/hid/transport'
+import { SuperLumiClient } from '@/superlumi/protocol'
 import { buildLayout, type ViaDefinition } from '@/via/definition'
 import { resolveMenus } from '@/via/menus'
 import { ViaClient, ViaUnhandledError } from '@/via/protocol'
 import { useKeymapStore } from './keymap'
 import { useLightingStore } from './lighting'
 import { useMacrosStore } from './macros'
+import { useSuperLumiStore } from './superlumi'
 
 /** VIA protocol 12 introduced the keycode values this app uses. */
 export const MIN_VIA_PROTOCOL = 12
@@ -41,6 +43,7 @@ export const useConnectionStore = defineStore('connection', () => {
   const status = ref<ConnectionStatus>('idle')
   const error = ref<string | null>(null)
   const via = shallowRef<ViaClient | null>(null)
+  const superlumi = shallowRef<SuperLumiClient | null>(null)
   const definition = shallowRef<ViaDefinition | null>(null)
   const protocolVersion = ref(0)
   const firmwareVersion = ref<number | null>(null)
@@ -82,6 +85,7 @@ export const useConnectionStore = defineStore('connection', () => {
 
   function resetState() {
     via.value = null
+    superlumi.value = null
     definition.value = null
     protocolVersion.value = 0
     firmwareVersion.value = null
@@ -89,6 +93,7 @@ export const useConnectionStore = defineStore('connection', () => {
     useKeymapStore().reset()
     useLightingStore().reset()
     useMacrosStore().reset()
+    useSuperLumiStore().resetDevice()
   }
 
   function lost() {
@@ -123,6 +128,7 @@ export const useConnectionStore = defineStore('connection', () => {
       transport = through ?? new WebHidTransport(target)
       await transport.open()
       via.value = new ViaClient(transport)
+      superlumi.value = new SuperLumiClient(transport)
       try {
         protocolVersion.value = await via.value.getProtocolVersion()
       } catch (e) {
@@ -181,6 +187,7 @@ export const useConnectionStore = defineStore('connection', () => {
     keycodesVersion.value = await optional(() => client.getKeycodesVersion())
     await useKeymapStore().load()
     await useMacrosStore().loadCount()
+    await useSuperLumiStore().probe()
     status.value = 'ready'
     error.value = null
   }
@@ -196,6 +203,7 @@ export const useConnectionStore = defineStore('connection', () => {
     status,
     error,
     via,
+    superlumi,
     definition,
     layout,
     menus,
