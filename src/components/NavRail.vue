@@ -11,6 +11,7 @@ import PqmkLogo from './PqmkLogo.vue'
 const connection = useConnectionStore()
 const macros = useMacrosStore()
 
+// Pages for what the connected keyboard supports; the script editor and settings work without one
 const items = computed(() => {
   const list: { name: string; icon: IconName; to: string }[] = []
   if (connection.ready) {
@@ -18,6 +19,7 @@ const items = computed(() => {
     if (macros.count > 0) list.push({ name: 'Macros', icon: 'macros', to: '/macros' })
     if (connection.menus.length) list.push({ name: 'Lighting', icon: 'lighting', to: '/lighting' })
   }
+  list.push({ name: 'Scripts', icon: 'scripts', to: '/scripts' })
   list.push({ name: 'Settings', icon: 'settings', to: '/settings' })
   return list
 })

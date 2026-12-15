@@ -87,7 +87,8 @@ async function useKnown() {
       <h2>This browser can’t reach keyboards</h2>
       <p class="muted">
         PQMK talks to your keyboard over WebHID, which Chrome, Edge, Opera and other Chromium-based
-        browsers have, on desktop. Open this page in one of them.
+        browsers have, on desktop. Open this page in one of them. You can still
+        <RouterLink to="/scripts">edit lighting scripts</RouterLink> here.
       </p>
       <button v-if="dev" type="button" class="btn btn-text" @click="simulate">
         Use the simulator

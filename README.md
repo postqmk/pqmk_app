@@ -16,6 +16,7 @@ A dongle with different USB IDs can use the keyboard’s VIA definition.
   files. VIA edits go straight to the keyboard. Export before replacing a layout.
 - **Macros** edits VIA-format macros as steps or text.
 - **Lighting** uses the VIA menus with automatic saving.
+- **Scripts** edits SuperLumi source and uploads compiled `.slb` files.
 - **Settings** shows keyboard details, keymap reset, VIA definition controls and colour themes.
 
 ## Keycodes

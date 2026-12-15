@@ -27,6 +27,11 @@ const router = createRouter({
       meta: { keyboard: true },
     },
     {
+      path: '/scripts',
+      name: 'scripts',
+      component: () => import('@/views/ScriptsView.vue'),
+    },
+    {
       path: '/settings',
       name: 'settings',
       component: () => import('@/views/SettingsView.vue'),
