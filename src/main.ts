@@ -9,9 +9,12 @@ import { createPinia } from 'pinia'
 
 import App from './App.vue'
 import router from './router'
+import { registerCompiler } from './superlumi/compiler'
+import { compilerUrl, createWasmCompiler } from './superlumi/wasmCompiler'
 import { applyTheme } from './theme'
 
 applyTheme()
+if (compilerUrl) registerCompiler(createWasmCompiler(compilerUrl))
 
 const app = createApp(App)
 

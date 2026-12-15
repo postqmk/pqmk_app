@@ -40,3 +40,6 @@ __screenshots__/
 
 # Design export (reference only)
 design/
+
+# The SuperLumi compiler, built from the firmware by scripts/build_compiler.sh
+src/superlumi/wasm/

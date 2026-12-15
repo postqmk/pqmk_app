@@ -1,4 +1,8 @@
-/** The Scripts page accepts a compiler and also supports precompiled .slb files. */
+/**
+ * The seam for the SuperLumi compiler. main.ts registers the firmware's compiler built to WebAssembly
+ * (wasmCompiler.ts) when the build has it; without one, the Scripts page edits scripts and uploads compiled ones
+ * (.slb files from `pqmk superlumi-compile`).
+ */
 
 export interface Diagnostic {
   /** 1-based */
