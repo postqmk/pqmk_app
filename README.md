@@ -41,6 +41,17 @@ Without the file the app has no compiler: Compile and Upload & run stay disabled
 `pqmk superlumi-compile` can be uploaded with **Upload .slb…**. `src/superlumi/compiler.ts` is where a compiler plugs
 in.
 
+## Updating PQP
+
+The checked-in TypeScript client and command bindings come from the firmware. After building the R87 Pro
+`pqp` keymap, refresh the client and the development simulator’s description from the same checkout.
+
+```sh
+firmware=../pqmk-pqp
+cp "$firmware/data/pqp/client.ts" "$firmware/data/pqp/bindings.ts" src/pqp/firmware/
+cp "$firmware/.build/obj_royal_kludge_r87pro_tri_mode_pqp/src/pqp_meta.json" src/dev/r87-pqp.json
+```
+
 ## Keycodes
 
 `src/keycodes/spec.generated.ts` is generated from the firmware's keycode spec:

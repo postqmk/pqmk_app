@@ -1,1 +1,3 @@
 src/keycodes/spec.generated.ts
+src/pqp/firmware/
+src/dev/r87-pqp.json
