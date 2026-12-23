@@ -108,8 +108,18 @@ function onKeydown(event: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
-function exportLayout() {
+async function applyMap() {
   try {
+    await keymap.applyMap()
+    toast.show('Keymap saved on the keyboard')
+  } catch (e) {
+    toast.error(e)
+  }
+}
+
+async function exportLayout() {
+  try {
+    if (connection.pqp && macros.count && !macros.loaded) await macros.load()
     const saved = keymap.exportLayout()
     downloadJson(`${saved.name.replace(/[^\w.-]+/g, '_')}.layout.json`, saved)
   } catch (e) {
@@ -180,10 +190,36 @@ async function setOption(group: number, event: Event) {
         >
           <AppIcon name="redo" :size="22" />
         </button>
-        <button type="button" class="btn btn-text" :disabled="keymap.busy" @click="chooseImport">
+        <button
+          v-if="keymap.writable"
+          type="button"
+          class="btn btn-text"
+          :disabled="keymap.busy || keymap.dirty || !!(connection.pqp && macros.dirty)"
+          @click="chooseImport"
+        >
           Load layout
         </button>
         <button type="button" class="btn btn-tonal" @click="exportLayout">Export layout</button>
+        <template v-if="connection.pqp">
+          <span v-if="!keymap.writable" class="chip chip-outline">Read-only</span>
+          <template v-else>
+            <button
+              v-if="keymap.dirty"
+              class="btn btn-text"
+              :disabled="keymap.busy"
+              @click="keymap.load().catch(toast.error)"
+            >
+              Discard edits
+            </button>
+            <button
+              class="btn btn-filled"
+              :disabled="!keymap.dirty || keymap.busy"
+              @click="applyMap"
+            >
+              Apply keymap
+            </button>
+          </template>
+        </template>
       </template>
     </PageHeader>
 
@@ -193,6 +229,7 @@ async function setOption(group: number, event: Event) {
         <label :for="`option-${group}`">{{ option.name }}</label>
         <select
           :id="`option-${group}`"
+          :disabled="!keymap.writable || keymap.busy"
           :value="keymap.options[group] ?? 0"
           @change="setOption(group, $event)"
         >
@@ -217,7 +254,12 @@ async function setOption(group: number, event: Event) {
       />
     </section>
 
-    <div class="bottom" :class="{ joined: keymap.selectedKey }">
+    <div
+      v-if="keymap.writable"
+      class="bottom"
+      :inert="keymap.busy"
+      :class="{ joined: keymap.selectedKey }"
+    >
       <SelectedKeyHeader class="selection" />
       <KeycodePicker
         class="picker"
@@ -235,8 +277,12 @@ async function setOption(group: number, event: Event) {
       @confirm="doImport"
     >
       This replaces the keymap{{ importing?.macros ? ' and macros' : '' }} on the keyboard with the
-      layout from the file{{ importing ? ` (${importing.name})` : '' }}. Changes are written
-      straight away.
+      layout from the file{{ importing ? ` (${importing.name})` : '' }}.
+      {{
+        connection.pqp
+          ? 'Confirm on the keyboard to write the layout.'
+          : 'Changes are written straight away.'
+      }}
     </ConfirmDialog>
   </main>
 </template>

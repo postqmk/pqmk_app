@@ -6,18 +6,30 @@ and other Chromium browsers), by USB or through the keyboard's 2.4 GHz dongle.
 
 ## Connecting a keyboard
 
-VIA keyboards need protocol 12 or later and a VIA v3
+The configurator probes PQP first on the raw HID interface. If the keyboard ignores the probe or returns VIA’s
+unhandled response, the app asks for the VIA version. Once a PQP keyboard answers, a discovery failure stops the
+connection. Reconnect after flashing firmware or switching hosts.
+
+PQP keyboards supply their own layout, custom keycodes and settings. The app verifies the description against the
+digest in HELLO and reads the live keymap separately. VIA keyboards need protocol 12 or later and a VIA v3
 definition. The app bundles definitions from `src/definitions/` and remembers imported files in the browser.
 A dongle with different USB IDs can use the keyboard’s VIA definition.
 
 ## Editing
 
 - **Keymap** supports layers, encoder actions, layout options, tap and hold actions, undo, redo and VIA layout
-  files. VIA edits go straight to the keyboard. Export before replacing a layout.
-- **Macros** edits VIA-format macros as steps or text.
+  files. VIA edits go straight to the keyboard. For PQP, make several edits and choose **Apply keymap**.
+  Fixed keymaps are read-only. Export before replacing a layout. A PQP layout export includes macros when
+  available, the board path and layout index. Importing a layout with macros uses one combined upload.
+- **Macros** edits VIA-format macros as steps or text on either protocol.
 - **Lighting** uses the VIA menus with automatic saving.
-- **Scripts** compiles SuperLumi source and uploads compiled `.slb` files.
-- **Settings** shows keyboard details, keymap reset, VIA definition controls and colour themes.
+- **Scripts** compiles SuperLumi source and uploads compiled `.slb` files. On PQP, keeping a script after restart
+  requires a second confirmation after the script starts.
+- **Settings** shows keyboard details, keymap reset when available and VIA definition controls.
+
+For a confirmed operation, wait for the app to ask before pressing the blinking keys. Any other key cancels.
+The configurator checks the staged bytes before prompting for an upload and reads back map and macro writes.
+If the connection drops during a write, reconnect and check the keyboard before trying again.
 
 ## The SuperLumi compiler
 
@@ -72,7 +84,7 @@ npm run format       # Prettier
 npm run build        # type-check and production build
 ```
 
-Open `/?simulate=keymap` to connect the simulated keyboard in development.
+Open `/?simulate=keymap` for VIA or `/?simulate=pqp` for PQP. Both simulators run only in development and confirm automatically.
 
 ## License
 

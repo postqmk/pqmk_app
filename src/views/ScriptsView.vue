@@ -415,7 +415,9 @@ const deleteName = computed(
               <div class="body-small">
                 {{
                   info.storage
-                    ? 'Save uploaded scripts on the keyboard'
+                    ? connection.pqp
+                      ? 'Confirm once to run and again to save'
+                      : 'Save uploaded scripts on the keyboard'
                     : 'This keyboard can’t save scripts'
                 }}
               </div>
@@ -426,6 +428,7 @@ const deleteName = computed(
             type="button"
             class="btn btn-danger"
             :disabled="uploading"
+            v-if="!connection.pqp || connection.pqp.has('script_erase', 'confirmed')"
             @click="confirmErase = true"
           >
             Stop &amp; erase script

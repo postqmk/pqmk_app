@@ -32,8 +32,15 @@ const rows = computed(() => {
   const list: [string, string][] = [
     ['Keyboard', deviceLabel(d)],
     ['USB IDs', `${hex4(d.vendorId)}:${hex4(d.productId)}`],
-    ['VIA protocol', String(connection.protocolVersion)],
+    connection.pqp
+      ? ['PQP Core', connection.pqp.sub(0)!.version.join('.')]
+      : ['VIA protocol', String(connection.protocolVersion)],
   ]
+  if (connection.pqp) {
+    const doc = connection.pqp.doc
+    list.push(['Board', doc.keyboard.path], ['Keycodes', doc.keymap.version])
+    if (doc.confirm_legends?.length) list.push(['Confirm keys', doc.confirm_legends.join(' + ')])
+  }
   if (connection.firmwareVersion !== null)
     list.push(['Firmware version (VIA)', `0x${connection.firmwareVersion.toString(16)}`])
   if (connection.keycodesVersion !== null) list.push(['Keycodes', bcd(connection.keycodesVersion)])
@@ -41,16 +48,22 @@ const rows = computed(() => {
   list.push([
     'SuperLumi',
     superlumi.supported
-      ? `protocol ${superlumi.info?.protocol}`
+      ? connection.pqp
+        ? `PQP · bytecode ${superlumi.info?.bytecode}`
+        : `protocol ${superlumi.info?.protocol}`
       : (superlumi.unusable ?? 'not supported'),
   ])
   return list
 })
 
-const keycodesMismatch = computed(
-  () => connection.keycodesVersion !== null && connection.keycodesVersion !== KEYCODES_VERSION_BCD,
+const keycodesMismatch = computed(() =>
+  connection.pqp
+    ? connection.pqp.doc.keymap.version !== KEYCODES_VERSION
+    : connection.keycodesVersion !== null && connection.keycodesVersion !== KEYCODES_VERSION_BCD,
 )
-const bundled = computed(() => (connection.definition ? isBundled(connection.definition) : false))
+const bundled = computed(() =>
+  connection.viaDefinition ? isBundled(connection.viaDefinition) : false,
+)
 
 async function identify() {
   try {
@@ -89,6 +102,7 @@ async function resetKeymap() {
 }
 
 async function disconnect() {
+  if (!connection.confirmDiscard()) return
   await connection.disconnect()
   await router.push('/')
 }
@@ -99,7 +113,9 @@ async function disconnect() {
     <PageHeader title="Settings">
       <DeviceSwitcher v-if="connection.ready" />
       <template v-if="connection.ready" #actions>
-        <button type="button" class="btn btn-outlined" @click="identify">Flash lights</button>
+        <button v-if="connection.via" type="button" class="btn btn-outlined" @click="identify">
+          Flash lights
+        </button>
         <button type="button" class="btn btn-tonal" @click="disconnect">Disconnect</button>
       </template>
     </PageHeader>
@@ -124,8 +140,9 @@ async function disconnect() {
           </template>
         </dl>
         <p v-if="keycodesMismatch" class="body-small warn">
-          The firmware uses keycodes {{ bcd(connection.keycodesVersion ?? 0) }}; this app knows
-          {{ KEYCODES_VERSION }}. Newer keycodes show as numbers.
+          The firmware uses keycodes
+          {{ connection.pqp?.doc.keymap.version ?? bcd(connection.keycodesVersion ?? 0) }}; this app
+          knows {{ KEYCODES_VERSION }}. Newer keycodes show as numbers.
         </p>
       </section>
 
@@ -137,28 +154,47 @@ async function disconnect() {
           <dt>Matrix</dt>
           <dd>{{ connection.definition.matrix.rows }} × {{ connection.definition.matrix.cols }}</dd>
           <dt>Source</dt>
-          <dd>{{ bundled ? 'Comes with the app' : 'Loaded in this browser' }}</dd>
+          <dd>
+            {{
+              connection.pqp
+                ? 'Read from keyboard'
+                : bundled
+                  ? 'Comes with the app'
+                  : 'Loaded in this browser'
+            }}
+          </dd>
         </dl>
-        <p class="body-small">
-          The definition describes the keyboard’s layout and settings menus, in VIA’s v3 format.
-          Load a newer one if the keyboard’s firmware changed.
-        </p>
-        <div class="actions">
-          <button type="button" class="btn btn-outlined" @click="replaceDefinition">
-            Load definition…
-          </button>
-          <button v-if="!bundled" type="button" class="btn btn-text" @click="forget">Forget</button>
-        </div>
+        <template v-if="connection.via">
+          <p class="body-small">
+            The definition describes the keyboard’s layout and settings menus, in VIA’s v3 format.
+            Load a newer one if the keyboard’s firmware changed.
+          </p>
+          <div class="actions">
+            <button type="button" class="btn btn-outlined" @click="replaceDefinition">
+              Load definition…
+            </button>
+            <button v-if="!bundled" type="button" class="btn btn-text" @click="forget">
+              Forget
+            </button>
+          </div>
+        </template>
       </section>
-
-      <section class="card info">
+      <section
+        v-if="connection.via || connection.pqp?.has('reset_map', 'confirmed')"
+        class="card info"
+      >
         <h2>Keymap</h2>
         <p class="body-small">
           Put back the keymap the firmware was built with, on every layer. Macros and lighting stay
           as they are.
         </p>
         <div class="actions">
-          <button type="button" class="btn btn-danger" @click="confirmReset = true">
+          <button
+            type="button"
+            class="btn btn-danger"
+            :disabled="keymap.dirty || keymap.busy"
+            @click="confirmReset = true"
+          >
             Reset keymap
           </button>
         </div>

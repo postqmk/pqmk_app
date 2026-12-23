@@ -19,15 +19,16 @@ const known = computed(() => (connection.status === 'no-definition' ? allDefinit
 const chosen = ref('')
 
 // In development, ?simulate=<page> connects the simulator and opens that page
-const simulatePage = import.meta.env.DEV
-  ? new URLSearchParams(location.search).get('simulate')
-  : null
+const query = new URLSearchParams(location.search)
+const simulatePage = import.meta.env.DEV ? query.get('simulate') : null
+const simulatePqp = simulatePage === 'pqp' || query.get('protocol') === 'pqp'
+const destination = simulatePage === 'pqp' ? 'keymap' : simulatePage || 'keymap'
 
 // Once a keyboard is ready, go to its keymap
 watch(
   () => connection.status,
   (status, before) => {
-    if (status === 'ready' && before !== 'ready') void router.push(`/${simulatePage || 'keymap'}`)
+    if (status === 'ready' && before !== 'ready') void router.push(`/${destination}`)
   },
 )
 
@@ -46,7 +47,10 @@ const dev = import.meta.env.DEV
 async function simulate() {
   if (!import.meta.env.DEV) return
   const { SimulatedKeyboard, SIMULATED_DEVICE } = await import('@/dev/simulator')
-  await connection.connect(SIMULATED_DEVICE, new SimulatedKeyboard())
+  if (simulatePqp) {
+    const { PqpSimulator } = await import('@/dev/pqpSimulator')
+    await connection.connect(SIMULATED_DEVICE, new PqpSimulator())
+  } else await connection.connect(SIMULATED_DEVICE, new SimulatedKeyboard())
 }
 
 onMounted(() => {
@@ -127,7 +131,13 @@ async function useKnown() {
         </div>
         <button type="submit" class="btn btn-tonal" :disabled="!chosen">Use</button>
       </form>
-      <button type="button" class="btn btn-text" @click="connection.disconnect()">Cancel</button>
+      <button
+        type="button"
+        class="btn btn-text"
+        @click="connection.confirmDiscard() && connection.disconnect()"
+      >
+        Cancel
+      </button>
     </section>
 
     <section v-else class="card panel">
@@ -139,7 +149,11 @@ async function useKnown() {
         <h2>{{ deviceLabel(connection.device) }} is connected</h2>
         <div class="actions">
           <RouterLink to="/keymap" class="btn btn-filled">Open keymap</RouterLink>
-          <button type="button" class="btn btn-text" @click="connection.disconnect()">
+          <button
+            type="button"
+            class="btn btn-text"
+            @click="connection.confirmDiscard() && connection.disconnect()"
+          >
             Disconnect
           </button>
         </div>
@@ -147,8 +161,8 @@ async function useKnown() {
       <template v-else>
         <h2>Connect a keyboard</h2>
         <p class="muted">
-          Plug in a keyboard running PQMK (or any QMK firmware with VIA) by USB, or use its 2.4 GHz
-          dongle. Bluetooth has no channel for configuration.
+          Connect a keyboard by USB or a compatible 2.4 GHz dongle. The configurator detects PQP and
+          VIA automatically. Bluetooth has no configuration channel.
         </p>
         <p v-if="connection.error" class="error" role="alert">
           <AppIcon name="alert" :size="18" />{{ connection.error }}

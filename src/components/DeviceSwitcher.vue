@@ -33,7 +33,7 @@ async function pick(device: HIDDevice) {
     </button>
   </div>
   <span v-else-if="connection.device" class="chip chip-outline">{{
-    deviceLabel(connection.device)
+    (connection.pqp ? 'PQP · ' : 'VIA · ') + deviceLabel(connection.device)
   }}</span>
 </template>
 

@@ -55,7 +55,10 @@ export const useSuperLumiStore = defineStore('superlumi', () => {
 
   async function probe() {
     const c = connection.superlumi
-    if (!c) return
+    if (!c) {
+      supported.value = false
+      return
+    }
     try {
       info.value = await c.info()
       supported.value = true

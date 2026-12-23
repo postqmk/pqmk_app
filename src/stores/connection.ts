@@ -11,6 +11,8 @@ import {
   isRawHidInterface,
   isWebHidSupported,
 } from '@/hid/transport'
+import { Session, type Progress } from '@/pqp/session'
+import { editorDefinition } from '@/pqp/description'
 import { SuperLumiClient } from '@/superlumi/protocol'
 import { buildLayout, type ViaDefinition } from '@/via/definition'
 import { resolveMenus } from '@/via/menus'
@@ -42,16 +44,23 @@ export const useConnectionStore = defineStore('connection', () => {
   const device = shallowRef<HIDDevice | null>(null)
   const status = ref<ConnectionStatus>('idle')
   const error = ref<string | null>(null)
+  const pqp = shallowRef<Session | null>(null)
+  const progress = ref<Progress>(null)
   const via = shallowRef<ViaClient | null>(null)
-  const superlumi = shallowRef<SuperLumiClient | null>(null)
-  const definition = shallowRef<ViaDefinition | null>(null)
+  const superlumi = shallowRef<SuperLumiClient | Session | null>(null)
+  const viaDefinition = shallowRef<ViaDefinition | null>(null)
+  const definition = computed(() =>
+    pqp.value && device.value ? editorDefinition(pqp.value.doc, device.value) : viaDefinition.value,
+  )
   const protocolVersion = ref(0)
   const firmwareVersion = ref<number | null>(null)
   const keycodesVersion = ref<number | null>(null)
   let transport: DeviceTransport | null = null
 
-  const layout = computed(() => (definition.value ? buildLayout(definition.value) : null))
-  const menus = computed(() => resolveMenus(definition.value?.menus))
+  const layout = computed(
+    () => pqp.value?.layout ?? (viaDefinition.value ? buildLayout(viaDefinition.value) : null),
+  )
+  const menus = computed(() => resolveMenus(viaDefinition.value?.menus))
   const ready = computed(() => status.value === 'ready')
 
   async function refreshDevices() {
@@ -84,9 +93,11 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   function resetState() {
+    pqp.value = null
+    progress.value = null
     via.value = null
     superlumi.value = null
-    definition.value = null
+    viaDefinition.value = null
     protocolVersion.value = 0
     firmwareVersion.value = null
     keycodesVersion.value = null
@@ -97,6 +108,7 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   function lost() {
+    void transport?.close().catch(() => undefined)
     transport = null
     device.value = null
     resetState()
@@ -104,9 +116,18 @@ export const useConnectionStore = defineStore('connection', () => {
     error.value = 'The keyboard was disconnected.'
   }
 
+  const pendingEdits = computed(
+    (): boolean => !!pqp.value && (useKeymapStore().dirty || useMacrosStore().dirty),
+  )
+  function confirmDiscard(): boolean {
+    return (
+      !pendingEdits.value || window.confirm('Disconnect and discard unsaved keymap or macro edits?')
+    )
+  }
+
   async function disconnect() {
     // Lighting changes waiting for their save still go to the keyboard
-    if (transport)
+    if (transport && via.value)
       await useLightingStore()
         .save()
         .catch(() => undefined)
@@ -121,19 +142,41 @@ export const useConnectionStore = defineStore('connection', () => {
 
   /** Connects to a keyboard; `through` replaces WebHID, for the development simulator. */
   async function connect(target: HIDDevice, through?: DeviceTransport) {
+    if (!confirmDiscard()) return
     await disconnect()
     status.value = 'connecting'
     device.value = target
+    let current: DeviceTransport | null = null
+    const active = () => transport === current
     try {
-      transport = through ?? new WebHidTransport(target)
-      await transport.open()
+      current = through ?? new WebHidTransport(target)
+      transport = current
+      await current.open()
+      if (!active()) return
+      const session = await Session.connect(
+        current,
+        (p) => {
+          if (active()) progress.value = p
+        },
+        active,
+      )
+      if (!active()) return
+      if (session) {
+        status.value = 'loading'
+        pqp.value = session
+        if (session.has('script_info') && session.writable(4, 0)) superlumi.value = session
+        await loadEditors()
+        return
+      }
       via.value = new ViaClient(transport)
       superlumi.value = new SuperLumiClient(transport)
       try {
-        protocolVersion.value = await via.value.getProtocolVersion()
+        const version = await via.value.getProtocolVersion()
+        if (!active()) return
+        protocolVersion.value = version
       } catch (e) {
         if (e instanceof TimeoutError)
-          throw new Error(`${deviceLabel(target)} doesn’t answer VIA commands`)
+          throw new Error(`${deviceLabel(target)} doesn’t answer PQP or VIA commands`)
         throw e
       }
       if (protocolVersion.value < MIN_VIA_PROTOCOL)
@@ -147,6 +190,7 @@ export const useConnectionStore = defineStore('connection', () => {
       }
       await load(def)
     } catch (e) {
+      if (!active()) return
       const t = transport
       transport = null
       resetState()
@@ -159,7 +203,7 @@ export const useConnectionStore = defineStore('connection', () => {
   /** Uses a definition for the connected keyboard (remembered for next time) and loads the keyboard with it. */
   async function useDefinition(def: ViaDefinition) {
     const target = device.value
-    if (!target) return
+    if (!target || !via.value) return
     assignDefinition(target.vendorId, target.productId, def)
     try {
       await load(def)
@@ -182,12 +226,20 @@ export const useConnectionStore = defineStore('connection', () => {
     const client = via.value
     if (!client) return
     status.value = 'loading'
-    definition.value = def
+    viaDefinition.value = def
     firmwareVersion.value = await optional(() => client.getFirmwareVersion())
     keycodesVersion.value = await optional(() => client.getKeycodesVersion())
+    await loadEditors()
+  }
+
+  async function loadEditors() {
+    const current = transport
     await useKeymapStore().load()
+    if (transport !== current) return
     await useMacrosStore().loadCount()
+    if (transport !== current) return
     await useSuperLumiStore().probe()
+    if (transport !== current) return
     status.value = 'ready'
     error.value = null
   }
@@ -202,9 +254,12 @@ export const useConnectionStore = defineStore('connection', () => {
     device,
     status,
     error,
+    pqp,
+    progress,
     via,
     superlumi,
     definition,
+    viaDefinition,
     layout,
     menus,
     ready,
@@ -215,6 +270,8 @@ export const useConnectionStore = defineStore('connection', () => {
     request,
     connect,
     disconnect,
+    pendingEdits,
+    confirmDiscard,
     useDefinition,
     identify,
   }

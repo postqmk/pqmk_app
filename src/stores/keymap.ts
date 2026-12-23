@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 
+import { findDefinition } from '@/definitions'
+import { decodeMap, encodeMap } from '@/pqp/description'
+import { sameBytes } from '@/pqp/session'
 import { keycodeToString, parseKeycode, type KeycodeContext } from '@/keycodes'
 import {
   layoutOptions as definitionLayoutOptions,
@@ -29,6 +32,7 @@ export interface SavedLayout {
   layers: string[][]
   macros?: string[]
   encoders?: [string, string][][]
+  pqp?: { path: string; layout: number }
 }
 
 export const useKeymapStore = defineStore('keymap', () => {
@@ -48,6 +52,24 @@ export const useKeymapStore = defineStore('keymap', () => {
   const busy = ref(false)
 
   const connection = useConnectionStore()
+  const original = shallowRef<Uint8Array | null>(null)
+  const writable = computed(() => connection.pqp?.writable(2, 0) ?? true)
+  const snapshot = () =>
+    encodeMap({ keymap: keymap.value, encoders: encoders.value, options: options.value })
+  const dirty = computed(() => !!original.value && !sameBytes(original.value, snapshot()))
+
+  async function applyMap() {
+    const session = connection.pqp
+    if (!session || !original.value || busy.value || !dirty.value) return
+    busy.value = true
+    try {
+      const data = snapshot()
+      await session.writeMap(0, data, original.value)
+      if (session === connection.pqp) original.value = data
+    } finally {
+      busy.value = false
+    }
+  }
 
   const context = computed<KeycodeContext>(() => ({
     customKeycodes: connection.definition?.customKeycodes,
@@ -61,6 +83,7 @@ export const useKeymapStore = defineStore('keymap', () => {
   const selectedKey = computed(() => keys.value.find((k) => k.id === selectedKeyId.value) ?? null)
 
   function reset() {
+    original.value = null
     layerCount.value = 0
     keymap.value = []
     encoders.value = []
@@ -79,29 +102,42 @@ export const useKeymapStore = defineStore('keymap', () => {
   }
 
   async function load() {
-    const via = client()
     const def = connection.definition
     const layout = connection.layout
     if (!def || !layout) return
-    reset()
-    layerCount.value = await via.getLayerCount()
-    keymap.value = await via.readKeymap(layerCount.value, def.matrix.rows, def.matrix.cols)
-    encodersSupported.value = layout.encoders.length > 0
-    const enc: [number, number][][] = []
-    try {
-      for (let l = 0; l < layerCount.value && encodersSupported.value; l++) {
-        const row: [number, number][] = []
-        for (const e of layout.encoders)
-          row[e] = [await via.getEncoder(l, e, false), await via.getEncoder(l, e, true)]
-        enc.push(row)
+    if (connection.pqp) {
+      const session = connection.pqp
+      const bytes = await session.readMap()
+      const map = decodeMap(session.doc, bytes)
+      reset()
+      layerCount.value = session.doc.keymap.layers
+      keymap.value = map.keymap
+      encoders.value = map.encoders
+      encodersSupported.value = !!session.doc.encoders
+      options.value = map.options
+      original.value = bytes
+    } else {
+      const via = client()
+      reset()
+      layerCount.value = await via.getLayerCount()
+      keymap.value = await via.readKeymap(layerCount.value, def.matrix.rows, def.matrix.cols)
+      encodersSupported.value = layout.encoders.length > 0
+      const enc: [number, number][][] = []
+      try {
+        for (let l = 0; l < layerCount.value && encodersSupported.value; l++) {
+          const row: [number, number][] = []
+          for (const e of layout.encoders)
+            row[e] = [await via.getEncoder(l, e, false), await via.getEncoder(l, e, true)]
+          enc.push(row)
+        }
+      } catch (e) {
+        if (!(e instanceof ViaUnhandledError)) throw e
+        encodersSupported.value = false
       }
-    } catch (e) {
-      if (!(e instanceof ViaUnhandledError)) throw e
-      encodersSupported.value = false
+      encoders.value = enc
+      const labels = layoutOptionList.value
+      options.value = labels.length ? unpackLayoutOptions(await via.getLayoutOptions(), labels) : []
     }
-    encoders.value = enc
-    const labels = layoutOptionList.value
-    options.value = labels.length ? unpackLayoutOptions(await via.getLayoutOptions(), labels) : []
     // Start with a key selected, as the design does: the first knob, else the first key
     selectedKeyId.value =
       (keys.value.find((k) => k.encoder !== undefined) ?? keys.value[0])?.id ?? null
@@ -116,19 +152,20 @@ export const useKeymapStore = defineStore('keymap', () => {
   }
 
   async function apply(edit: Edit, value: number) {
-    const via = client()
+    if (!writable.value) throw Error('Read-only keymap')
     if (edit.kind === 'key') {
-      await via.setKeycode(edit.layer, edit.row, edit.col, value)
+      if (!connection.pqp) await client().setKeycode(edit.layer, edit.row, edit.col, value)
       const row = keymap.value[edit.layer]?.[edit.row]
       if (row) row[edit.col] = value
     } else {
-      await via.setEncoder(edit.layer, edit.encoder, edit.cw, value)
+      if (!connection.pqp) await client().setEncoder(edit.layer, edit.encoder, edit.cw, value)
       const pair = encoders.value[edit.layer]?.[edit.encoder]
       if (pair) pair[edit.cw ? 1 : 0] = value
     }
   }
 
   async function commit(edits: Edit[]) {
+    if (busy.value) return
     const changed = edits.filter((e) => e.before !== e.after)
     if (!changed.length) return
     busy.value = true
@@ -190,6 +227,7 @@ export const useKeymapStore = defineStore('keymap', () => {
   }
 
   async function undo() {
+    if (busy.value) return
     const edits = undoStack.value.pop()
     if (!edits) return
     busy.value = true
@@ -202,6 +240,7 @@ export const useKeymapStore = defineStore('keymap', () => {
   }
 
   async function redo() {
+    if (busy.value) return
     const edits = redoStack.value.pop()
     if (!edits) return
     busy.value = true
@@ -214,9 +253,11 @@ export const useKeymapStore = defineStore('keymap', () => {
   }
 
   async function setOption(group: number, choice: number) {
+    if (!writable.value || busy.value) return
     const next = [...options.value]
     next[group] = choice
-    await client().setLayoutOptions(packLayoutOptions(next, layoutOptionList.value))
+    if (!connection.pqp)
+      await client().setLayoutOptions(packLayoutOptions(next, layoutOptionList.value))
     options.value = next
     if (selectedKeyId.value && !keys.value.some((k) => k.id === selectedKeyId.value))
       selectedKeyId.value = null
@@ -224,17 +265,23 @@ export const useKeymapStore = defineStore('keymap', () => {
 
   /** Puts back the keymap the firmware was built with. */
   async function resetToDefaults() {
-    await client().resetKeymap()
+    if (connection.pqp) await connection.pqp.resetMap()
+    else await client().resetKeymap()
     await load()
   }
 
   function exportLayout(): SavedLayout {
     const def = connection.definition
     if (!def) throw new Error('No keyboard connected')
-    const ctx = context.value
+    // A VIA definition may call a keyboard slot "Bat?" while PQP calls it
+    // BAT_LVL. Save its stable QK_KB_n name for use on either firmware.
+    const ctx = connection.pqp ? {} : context.value
     const macros = useMacrosStore()
     return {
       name: def.name,
+      ...(connection.pqp
+        ? { pqp: { path: connection.pqp.doc.keyboard.path, layout: options.value[0] ?? 0 } }
+        : {}),
       vendorProductId: vendorProductId(def),
       layers: keymap.value.map((rows) => rows.flat().map((code) => keycodeToString(code, ctx))),
       ...(macros.loaded ? { macros: macros.asText() } : {}),
@@ -255,24 +302,69 @@ export const useKeymapStore = defineStore('keymap', () => {
   async function importLayout(saved: SavedLayout) {
     const def = connection.definition
     if (!def) throw new Error('No keyboard connected')
-    if (saved.vendorProductId !== vendorProductId(def))
+    const session = connection.pqp
+    const sameBoard = session && saved.pqp?.path === session.doc.keyboard.path
+    if (!sameBoard && saved.vendorProductId !== vendorProductId(def))
       throw new Error(`This layout is for another keyboard (${saved.name})`)
     const { rows, cols } = def.matrix
-    const ctx = context.value
+    const legacy =
+      session && !saved.pqp
+        ? findDefinition(Number(def.vendorId), Number(def.productId))
+        : undefined
+    const parse = (name: string) => {
+      try {
+        return parseKeycode(name, context.value)
+      } catch (error) {
+        if (!legacy?.customKeycodes) throw error
+        return parseKeycode(name, { customKeycodes: legacy.customKeycodes })
+      }
+    }
     const parsed = saved.layers.slice(0, layerCount.value).map((names, l) => {
       if (names.length !== rows * cols)
         throw new Error(`Layer ${l} has ${names.length} keys, expected ${rows * cols}`)
-      const codes = names.map((n) => parseKeycode(n, ctx))
+      const codes = names.map(parse)
       return Array.from({ length: rows }, (_, r) => codes.slice(r * cols, (r + 1) * cols))
     })
-    const encs = (saved.encoders ?? []).map((row) =>
-      row.map(([a, b]) => [parseKeycode(a, ctx), parseKeycode(b, ctx)]),
-    )
+    const encs = (saved.encoders ?? []).map((row) => row.map(([a, b]) => [parse(a), parse(b)]))
     busy.value = true
     try {
-      const via = client()
       // Layers the file doesn't have stay as they are
       const full = keymap.value.map((layerRows, l) => parsed[l] ?? layerRows)
+      if (session) {
+        if (saved.pqp && !sameBoard) throw Error('Wrong PQP keyboard')
+        if (
+          saved.layers.length > layerCount.value ||
+          encs.length > layerCount.value ||
+          encs.some((row) => row.length > session.doc.encoders)
+        )
+          throw Error('Too many layers or encoders for this keyboard')
+        const knobs = encoders.value.map((row, l) =>
+          row.map(([a, b], e): [number, number] => [
+            encs[l]?.[e]?.[0] ?? a,
+            encs[l]?.[e]?.[1] ?? b,
+          ]),
+        )
+        const layout = saved.pqp?.layout ?? options.value[0] ?? 0
+        if (
+          !Number.isInteger(layout) ||
+          layout < 0 ||
+          layout >= (session.doc.layout_options?.length ?? 1)
+        )
+          throw Error('Invalid layout option')
+        const map = encodeMap({ keymap: full, encoders: knobs, options: [layout] })
+        if (saved.macros?.length) {
+          const macros = useMacrosStore()
+          const bytes = await macros.bufferFromText(saved.macros)
+          const backup = new Uint8Array(map.length + bytes.length)
+          backup.set(map)
+          backup.set(bytes, map.length)
+          await session.writeMap(2, backup)
+          await macros.load()
+        } else await session.writeMap(0, map)
+        await load()
+        return
+      }
+      const via = client()
       await via.writeKeymap(full)
       if (encodersSupported.value) {
         for (const [l, row] of encs.entries()) {
@@ -292,6 +384,9 @@ export const useKeymapStore = defineStore('keymap', () => {
   }
 
   return {
+    applyMap,
+    dirty,
+    writable,
     layerCount,
     keymap,
     encoders,

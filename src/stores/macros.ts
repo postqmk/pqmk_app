@@ -21,6 +21,7 @@ export const useMacrosStore = defineStore('macros', () => {
   /** The macros as last read from or written to the keyboard, to tell what changed. */
   const saved = ref('')
   const busy = ref(false)
+  let original: Uint8Array | undefined
 
   const connection = useConnectionStore()
 
@@ -37,6 +38,7 @@ export const useMacrosStore = defineStore('macros', () => {
   const dirty = computed(() => loaded.value && JSON.stringify(macros.value) !== saved.value)
 
   function reset() {
+    original = undefined
     count.value = 0
     bufferSize.value = 0
     macros.value = []
@@ -52,6 +54,21 @@ export const useMacrosStore = defineStore('macros', () => {
 
   /** Reads how many macros the keyboard has, so the app knows whether to offer them. */
   async function loadCount() {
+    if (connection.pqp) {
+      const { macros, macro_bytes } = connection.pqp.doc.keymap
+      if (
+        !Number.isInteger(macros) ||
+        macros < 0 ||
+        macros > 255 ||
+        !Number.isInteger(macro_bytes) ||
+        macro_bytes < macros ||
+        macro_bytes > 65535
+      )
+        throw Error('Invalid PQP macro capacity')
+      count.value = connection.pqp.writable(2, 1) ? macros : 0
+      bufferSize.value = macro_bytes
+      return
+    }
     const via = client()
     try {
       count.value = await via.getMacroCount()
@@ -63,11 +80,18 @@ export const useMacrosStore = defineStore('macros', () => {
   }
 
   async function load() {
-    const via = client()
     busy.value = true
     try {
       await loadCount()
-      const buffer = count.value ? await via.readMacroBuffer(bufferSize.value) : new Uint8Array()
+      const buffer = !count.value
+        ? new Uint8Array()
+        : connection.pqp
+          ? await connection.pqp.readMap(1)
+          : await client().readMacroBuffer(bufferSize.value)
+      if (connection.pqp && count.value) {
+        if (buffer.length !== bufferSize.value) throw Error('Invalid macro buffer')
+        original = buffer
+      }
       macros.value = splitMacroBuffer(buffer, count.value).map(decodeMacro)
       saved.value = JSON.stringify(macros.value)
       loaded.value = true
@@ -82,7 +106,11 @@ export const useMacrosStore = defineStore('macros', () => {
     if (!fits.value) throw new Error('The macros don’t fit in the keyboard’s macro memory')
     busy.value = true
     try {
-      await client().writeMacroBuffer(bytes, bufferSize.value)
+      if (connection.pqp) {
+        const buffer = padded(bytes)
+        await connection.pqp.writeMap(1, buffer, original)
+        original = buffer
+      } else await client().writeMacroBuffer(bytes, bufferSize.value)
       saved.value = JSON.stringify(macros.value)
     } finally {
       busy.value = false
@@ -94,7 +122,8 @@ export const useMacrosStore = defineStore('macros', () => {
   }
 
   async function resetAll() {
-    await client().resetMacros()
+    if (connection.pqp) await connection.pqp.writeMap(1, new Uint8Array(bufferSize.value))
+    else await client().resetMacros()
     await load()
   }
 
@@ -102,11 +131,28 @@ export const useMacrosStore = defineStore('macros', () => {
     return macros.value.map((m) => macroToText(m, (c) => keycodeToString(c)))
   }
 
-  async function importText(texts: string[]) {
+  function padded(bytes: Uint8Array) {
+    if (bytes.length >= bufferSize.value) throw Error('Macros exceed keyboard capacity')
+    const buffer = new Uint8Array(bufferSize.value)
+    buffer.set(bytes)
+    return buffer
+  }
+
+  async function parseText(texts: string[]) {
     if (!loaded.value) await load()
-    macros.value = macros.value.map((m, i) =>
+    if (connection.pqp && texts.length > count.value)
+      throw Error('Too many macros for this keyboard')
+    return macros.value.map((m, i) =>
       texts[i] !== undefined ? macroFromText(texts[i]!, (n) => parseKeycode(n)) : m,
     )
+  }
+
+  async function bufferFromText(texts: string[]) {
+    return padded(encodeMacroBuffer(await parseText(texts)))
+  }
+
+  async function importText(texts: string[]) {
+    macros.value = await parseText(texts)
     await save()
   }
 
@@ -128,5 +174,6 @@ export const useMacrosStore = defineStore('macros', () => {
     resetAll,
     asText,
     importText,
+    bufferFromText,
   }
 })

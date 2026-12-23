@@ -1,22 +1,29 @@
 // @vitest-environment node
-import { describe, it, expect, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 
 import { PqpSimulator } from '@/dev/pqpSimulator'
-import { SIMULATED_DEVICE } from '@/dev/simulator'
-import { WebHidTransport } from '@/hid/transport'
+import { SIMULATED_DEVICE, SimulatedKeyboard } from '@/dev/simulator'
+import { TimeoutError, WebHidTransport } from '@/hid/transport'
+import { parseKeycode } from '@/keycodes'
 import { decodeMap, encodeMap, physicalLayout } from '@/pqp/description'
 import { Session, type Progress } from '@/pqp/session'
+import { useConnectionStore } from '@/stores/connection'
+import { useKeymapStore } from '@/stores/keymap'
+import { useMacrosStore } from '@/stores/macros'
+import { useSuperLumiStore } from '@/stores/superlumi'
 
 const target = { ...SIMULATED_DEVICE, vendorId: 0x1111, productId: 0x2222 } as HIDDevice
-async function connected() {
-  const sim = new PqpSimulator(0)
-  await sim.open()
-  return (await Session.connect(
-    sim,
-    () => {},
-    () => true,
-  ))!
+async function connected(sim = new PqpSimulator(0)) {
+  const connection = useConnectionStore()
+  await connection.connect(target, sim)
+  expect(connection.error).toBeNull()
+  expect(connection.ready).toBe(true)
+  return connection.pqp!
 }
+beforeEach(() => {
+  setActivePinia(createPinia())
+})
 
 describe('PQP and VIA', () => {
   it('uses the unnumbered raw HID report width', () => {
@@ -31,6 +38,61 @@ describe('PQP and VIA', () => {
       ],
     } as HIDDevice
     expect(new WebHidTransport(device).reportSize).toBe(64)
+  })
+  it('discovers a board with unknown USB IDs, then reconnects to legacy VIA', async () => {
+    const session = await connected()
+    const c = useConnectionStore()
+    expect(c.via).toBeNull()
+    expect(c.layout?.keys.find((k) => k.encoder === 0)).toMatchObject({ row: 3, col: 14, x: 18.75 })
+    expect(c.definition?.customKeycodes?.[2]?.name).toBe('SL_NEXT')
+    expect(useSuperLumiStore().info).toMatchObject({
+      storage: true,
+      rows: 6,
+      cols: 17,
+      maxImage: 2048,
+      bytecode: 3,
+    })
+    expect(session.has('power')).toBe(true)
+    const legacy = new SimulatedKeyboard()
+    await c.connect(SIMULATED_DEVICE, legacy)
+    expect(c.error).toBeNull()
+    expect(c.protocolVersion).toBe(13)
+    expect(c.pqp).toBeNull()
+    const map = useKeymapStore()
+    await map.setKeycode({ row: 0, col: 0 }, 0x1234)
+    expect(map.dirty).toBe(false)
+    await map.load()
+    expect(map.keycodeAt(0, 0, 0)).toBe(0x1234)
+    await expect(session.readMap()).rejects.toThrow('Disconnected')
+  })
+  it('falls back on silence only for the initial HELLO', async () => {
+    const legacy = new SimulatedKeyboard()
+    vi.spyOn(legacy, 'exchange').mockRejectedValueOnce(new TimeoutError())
+    const c = useConnectionStore()
+    await c.connect(target, legacy)
+    expect(c.status).toBe('no-definition')
+    const sim = new PqpSimulator()
+    const exchange = sim.exchange.bind(sim)
+    const spy = vi.spyOn(sim, 'exchange').mockImplementation(async (p, accept) => {
+      if (p[5] === 1) throw new TimeoutError()
+      return exchange(p, accept)
+    })
+    await c.connect(target, sim)
+    expect(c.status).toBe('error')
+    expect(spy.mock.calls.every(([p]) => p[0] === 0xf1)).toBe(true)
+  })
+  it('rejects corrupt descriptions without a VIA probe', async () => {
+    const sim = new PqpSimulator()
+    const exchange = sim.exchange.bind(sim)
+    const spy = vi.spyOn(sim, 'exchange').mockImplementation(async (p, accept) => {
+      const r = await exchange(p, accept)
+      if (p[5] === 0) r[19] = r[19]! ^ 1
+      return r
+    })
+    const c = useConnectionStore()
+    await c.connect(SIMULATED_DEVICE, sim)
+    expect(c.error).toMatch(/digest/)
+    expect(spy.mock.calls.every(([p]) => p[0] === 0xf1)).toBe(true)
   })
   it('keeps early R87 descriptions usable and limits the fix to the affected board', async () => {
     const { doc } = await connected()
@@ -64,6 +126,65 @@ describe('PQP edits', () => {
     expect(() => decodeMap(small, data.slice(1))).toThrow('Invalid PQP keymap')
     data[8] = 2
     expect(() => decodeMap(small, data)).toThrow('Invalid PQP keymap')
+  })
+  it('batches edits until Apply and verifies the stored map', async () => {
+    const sim = new PqpSimulator(0)
+    const session = await connected(sim)
+    const map = useKeymapStore()
+    const before = await session.readMap()
+    const spy = vi.spyOn(sim, 'exchange')
+    await map.setKeycode({ row: 0, col: 0 }, 0xabcd)
+    await map.setEncoder(0, true, 0x1234)
+    await map.undo()
+    expect(map.encoderAt(0, 0, true)).toBe(parseKeycode('KC_VOLU'))
+    await map.redo()
+    expect(map.dirty).toBe(true)
+    expect(spy).not.toHaveBeenCalled()
+    await map.applyMap()
+    expect(map.dirty).toBe(false)
+    before.set([0xcd, 0xab])
+    before.set([0x34, 0x12], 1020)
+    expect(await session.readMap()).toEqual(before)
+    expect(spy.mock.calls.filter(([p]) => p[5] === 13)).toHaveLength(1)
+  })
+  it('refuses to overwrite a changed map or edit a fixed profile', async () => {
+    const session = await connected()
+    const map = useKeymapStore()
+    const data = await session.readMap()
+    data[0] = 77
+    await session.writeMap(0, data)
+    await map.setKeycode({ row: 0, col: 0 }, 0xabcd)
+    await expect(map.applyMap()).rejects.toThrow('changed')
+    expect(map.dirty).toBe(true)
+    session.blob(2, 0)!.write = false
+    await expect(session.writeMap(0, data)).rejects.toThrow('does not support')
+  })
+  it('restores a layout and padded macros under one confirmation', async () => {
+    const sim = new PqpSimulator(0)
+    const session = await connected(sim)
+    const map = useKeymapStore()
+    const layout = map.exportLayout()
+    layout.layers[0]![0] = 'KC_A'
+    layout.macros = ['Hello']
+    const spy = vi.spyOn(sim, 'exchange')
+    await map.importLayout(layout)
+    expect(map.keycodeAt(0, 0, 0)).toBe(parseKeycode('KC_A'))
+    expect(useMacrosStore().asText()[0]).toBe('Hello')
+    const data = await session.readMap(1)
+    expect(data.length).toBe(351)
+    expect(data.at(-1)).toBe(0)
+    expect(spy.mock.calls.filter(([p]) => p[5] === 13)).toHaveLength(1)
+  })
+  it('imports the old VIA custom labels and exports portable keyboard slots', async () => {
+    const c = useConnectionStore()
+    await c.connect(SIMULATED_DEVICE, new PqpSimulator(0))
+    const map = useKeymapStore()
+    const layout = map.exportLayout()
+    delete layout.pqp
+    layout.layers[0]![0] = 'Bat?'
+    await map.importLayout(layout)
+    expect(map.keycodeAt(0, 0, 0)).toBe(0x7e01)
+    expect(map.exportLayout().layers[0]![0]).toBe('QK_KB_1')
   })
   it('never prompts for changed staging content', async () => {
     const sim = new PqpSimulator(1)
