@@ -9,6 +9,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
 import { forgetDefinition, isBundled, readDefinitionFile } from '@/definitions'
 import { KEYCODES_VERSION, KEYCODES_VERSION_BCD } from '@/keycodes'
+import { ProjectLinks } from '@/showcase'
 import { deviceLabel, hex4, useConnectionStore } from '@/stores/connection'
 import { useKeymapStore } from '@/stores/keymap'
 import { useSuperLumiStore } from '@/stores/superlumi'
@@ -218,6 +219,7 @@ async function disconnect() {
     >
       Every layer goes back to the firmware’s default keymap. Export your layout first to keep it.
     </ConfirmDialog>
+    <ProjectLinks />
   </main>
 </template>
 

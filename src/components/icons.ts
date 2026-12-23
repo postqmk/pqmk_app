@@ -1,5 +1,7 @@
 /** Icon paths from the design, drawn as 24×24 strokes. */
 export const ICONS = {
+  chip: 'M5 5h14v14H5z M9 9h6v6H9z M9 2v3 M15 2v3 M9 19v3 M15 19v3 M2 9h3 M2 15h3 M19 9h3 M19 15h3',
+  external: 'M5 19 19 5 M6 5h13v13',
   keymap:
     'M3 7a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z M7 10h.01 M11 10h.01 M15 10h.01 M8 14h8',
   lighting:

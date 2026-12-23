@@ -102,6 +102,14 @@ firmware’s Linker harness, simulated EEPROM and a simulated confirmation chord
 PQP_TEST_FIRMWARE=../pqmk-pqp npm run test:unit -- --run
 ```
 
+## Showcase mode
+
+Run `npm run build:showcase` to include links to the [firmware](https://github.com/postqmk/pqmk_firmware)
+and [configurator](https://github.com/postqmk/pqmk_app) repositories on the connection screen and in Settings.
+Use `npm run dev -- --mode showcase` to preview them locally.
+
+The default `npm run build` omits the links. Both builds write to `dist/` and work on any hostname.
+
 ## License
 
 The PQMK configurator is licensed under the [GNU General Public License](LICENSE), version 2 or,

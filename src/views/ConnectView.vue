@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import PqmkLogo from '@/components/PqmkLogo.vue'
 import { allDefinitions, readDefinitionFile } from '@/definitions'
+import { ProjectLinks } from '@/showcase'
 import { deviceLabel, hex4, useConnectionStore } from '@/stores/connection'
 import { useToastStore } from '@/stores/toast'
 import { vendorProductId } from '@/via/definition'
@@ -201,6 +202,7 @@ async function useKnown() {
         </div>
       </template>
     </section>
+    <ProjectLinks />
   </main>
 </template>
 
@@ -337,6 +339,13 @@ async function useKnown() {
   height: 100%;
   background: var(--primary);
   animation: slide 1.2s ease-in-out infinite;
+}
+
+@media (max-width: 720px) {
+  .connect:has(.projects) {
+    padding-top: 20px;
+    gap: 20px;
+  }
 }
 
 @keyframes slide {
