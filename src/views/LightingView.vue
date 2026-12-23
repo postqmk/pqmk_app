@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
 
+import PqpSettings from '@/components/PqpSettings.vue'
 import DeviceSwitcher from '@/components/DeviceSwitcher.vue'
 import MenuItemControl from '@/components/MenuItemControl.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -14,7 +15,7 @@ const lighting = useLightingStore()
 const toast = useToastStore()
 
 onMounted(async () => {
-  if (lighting.loaded) return
+  if (lighting.loaded || connection.pqp) return
   try {
     await lighting.load()
   } catch (e) {
@@ -24,6 +25,7 @@ onMounted(async () => {
 
 // Changes are saved a moment after they're made; leaving the page saves them now
 onBeforeUnmount(() => {
+  if (connection.pqp) return
   lighting.save().catch((e: unknown) => toast.error(e, 'Could not save the lighting'))
 })
 
@@ -42,7 +44,13 @@ function subgroups(group: MenuGroup): MenuGroup[] {
       <DeviceSwitcher />
     </PageHeader>
 
-    <p v-if="!lighting.loaded" class="muted">
+    <template v-if="connection.pqp?.sub(3)">
+      <span class="muted"
+        >Changes preview on the keyboard. Save each setting to keep it after restart.</span
+      >
+      <div class="groups"><PqpSettings :sub="connection.pqp.sub(3)!" /></div>
+    </template>
+    <p v-else-if="!lighting.loaded" class="muted">
       {{ lighting.busy ? 'Reading the lighting settings…' : '' }}
     </p>
 

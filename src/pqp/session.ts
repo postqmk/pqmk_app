@@ -3,8 +3,10 @@ import { VM_ERRORS, type SuperLumiInfo } from '@/superlumi/protocol'
 import { commands } from './firmware/bindings'
 import { Client, type Command } from './firmware/client'
 import { physicalLayout, type Description } from './description'
+import { supported, encodeValue, decodeValue, type Setting } from './settings'
 
 export type Progress = { action: string; ready: boolean } | null
+export type SettingAction = 'get' | 'set' | 'save' | 'revert'
 
 export function sameBytes(a: Uint8Array, b: Uint8Array) {
   return a.length === b.length && a.every((v, i) => v === b[i])
@@ -121,6 +123,27 @@ export class Session {
   }
   resetMap() {
     return this.queue.run(() => this.confirm('reset_map', 'Reset keymap'))
+  }
+
+  setting(sub: number, s: Setting, action: SettingAction, values: number[] = []) {
+    if (
+      !supported(s) ||
+      (action !== 'get' && (s.access === 'read' || (action !== 'set' && s.access !== 'persistent')))
+    )
+      throw Error('Unsupported setting')
+    const key = Uint8Array.of(sub, s.id, s.id >> 8)
+    const prefix =
+      action === 'set' || action === 'save' ? Uint8Array.of(...key, ...encodeValue(s, values)) : key
+    return this.queue.run(async () => {
+      if (action !== 'get' && s.consent === 'confirmed') {
+        await this.consent(
+          { set: 'Apply', revert: 'Revert', save: 'Save' }[action] + ' ' + s.label,
+          (ask) => this.client.confirm(action, ask, prefix),
+        )
+        return decodeValue(s, await this.client.read('get', key))
+      }
+      return decodeValue(s, await this.client.read(action, prefix))
+    })
   }
 
   info(): Promise<SuperLumiInfo> {

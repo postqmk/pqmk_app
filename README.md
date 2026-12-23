@@ -22,10 +22,12 @@ A dongle with different USB IDs can use the keyboard’s VIA definition.
   Fixed keymaps are read-only. Export before replacing a layout. A PQP layout export includes macros when
   available, the board path and layout index. Importing a layout with macros uses one combined upload.
 - **Macros** edits VIA-format macros as steps or text on either protocol.
-- **Lighting** uses the VIA menus with automatic saving.
+- **Lighting** uses the VIA menus with automatic saving or the keyboard’s PQP settings with explicit per-setting
+  Save and Revert. Brightness and the value channel of HSV share one byte.
 - **Scripts** compiles SuperLumi source and uploads compiled `.slb` files. On PQP, keeping a script after restart
   requires a second confirmation after the script starts.
-- **Settings** shows keyboard details, keymap reset when available and VIA definition controls.
+- **Settings** shows keyboard details, keymap reset when available, VIA definition controls and additional PQP
+  controls such as tapping term and board-specific indicators.
 
 For a confirmed operation, wait for the app to ask before pressing the blinking keys. Any other key cancels.
 The configurator checks the staged bytes before prompting for an upload and reads back map and macro writes.

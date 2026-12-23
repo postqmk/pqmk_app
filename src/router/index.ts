@@ -45,7 +45,12 @@ router.beforeEach((to) => {
   const connection = useConnectionStore()
   if (to.meta.keyboard && !connection.ready) return { name: 'connect' }
   if (to.name === 'macros' && !useMacrosStore().count) return { name: 'keymap' }
-  if (to.name === 'lighting' && !connection.menus.length) return { name: 'keymap' }
+  if (
+    to.name === 'lighting' &&
+    !connection.menus.length &&
+    !connection.pqp?.sub(3)?.settings?.length
+  )
+    return { name: 'keymap' }
 })
 
 export default router

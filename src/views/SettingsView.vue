@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import PqpSettings from '@/components/PqpSettings.vue'
 import DeviceSwitcher from '@/components/DeviceSwitcher.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
@@ -179,6 +180,13 @@ async function disconnect() {
           </div>
         </template>
       </section>
+      <PqpSettings
+        v-for="sub in connection.pqp?.doc.subsystems.filter(
+          (s) => s.version[0] === 1 && s.settings?.length && ![3, 5].includes(s.id),
+        )"
+        :key="sub.id"
+        :sub="sub"
+      />
       <section
         v-if="connection.via || connection.pqp?.has('reset_map', 'confirmed')"
         class="card info"

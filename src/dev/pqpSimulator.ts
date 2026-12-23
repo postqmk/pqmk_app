@@ -16,6 +16,20 @@ export class PqpSimulator implements DeviceTransport {
   private pending?: () => void
   private token = 0
   private polls = 0
+  private live = new Map<number, number[]>([
+    [301, [1, 0]],
+    [302, [120]],
+    [303, [95]],
+    [304, [136, 255, 120]],
+    [305, [1, 0]],
+    [306, [110]],
+    [307, [180]],
+    [308, [220, 255, 110]],
+    [501, [96, 234, 0, 0]],
+    [701, [200, 0]],
+    [12801, [0]],
+  ])
+  private saved = new Map(this.live)
 
   constructor(readonly waitPolls = 14) {
     this.reset()
@@ -104,6 +118,24 @@ export class PqpSimulator implements DeviceTransport {
           +!id,
           id < 2 ? 1 : 3,
         ])
+      }
+      case 4:
+      case 5:
+      case 6:
+      case 7: {
+        const key = data[0]! * 100 + view.getUint16(1, true)
+        const live = this.live.get(key)
+        if (!live) return reply([], 1)
+        const value = Array.from(data.subarray(3, 3 + live.length))
+        if (p[5] === 6 && String(value) !== String(live)) return reply([], 3)
+        if (key === 701 && p[5] === 5) return wait(() => this.live.set(key, value))
+        const table = p[5] === 6 ? this.saved : this.live
+        if (p[5] === 7) table.set(key, this.saved.get(key)!)
+        if (p[5] === 5 || p[5] === 6) table.set(key, value)
+        if ([302, 306].includes(key))
+          table.set(key + 2, [...table.get(key + 2)!.slice(0, 2), table.get(key)![0]!])
+        if ([304, 308].includes(key)) table.set(key - 2, [table.get(key)![2]!])
+        return reply(this.live.get(key))
       }
       case 10:
         if (!this.pending || view.getUint32(0, true) !== this.token) return reply([], 5)

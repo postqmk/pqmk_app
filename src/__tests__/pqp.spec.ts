@@ -8,6 +8,7 @@ import { TimeoutError, WebHidTransport } from '@/hid/transport'
 import { parseKeycode } from '@/keycodes'
 import { decodeMap, encodeMap, physicalLayout } from '@/pqp/description'
 import { Session, type Progress } from '@/pqp/session'
+import { decodeValue, encodeValue, supported, visible, type Setting } from '@/pqp/settings'
 import { useConnectionStore } from '@/stores/connection'
 import { useKeymapStore } from '@/stores/keymap'
 import { useMacrosStore } from '@/stores/macros'
@@ -220,5 +221,39 @@ describe('PQP edits', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+describe('Connection, power and settings', () => {
+  it('handles volatile and persistent settings using their advertised types', async () => {
+    const session = await connected()
+    const sleep = session.sub(5)!.settings![0]!
+    expect(await session.setting(5, sleep, 'set', [600000])).toEqual([600000])
+    expect(() => session.setting(5, sleep, 'save', [1000])).toThrow('Unsupported setting')
+    expect(() => session.setting(5, sleep, 'set', [999])).toThrow('Invalid Idle sleep')
+    const brightness = session.sub(3)!.settings![1]!
+    const hsv = session.sub(3)!.settings![3]!
+    await session.setting(3, brightness, 'set', [100])
+    await expect(session.setting(3, brightness, 'save', [110])).rejects.toThrow('BUSY')
+    expect((await session.setting(3, hsv, 'get'))[2]).toBe(100)
+    expect(await session.setting(3, brightness, 'revert')).toEqual([120])
+    expect(await session.setting(7, session.sub(7)!.settings![0]!, 'set', [175])).toEqual([175])
+  })
+  it('preserves signed values, skips unknown controls and resolves conditions', () => {
+    const s: Setting = {
+      id: 1,
+      name: 'offset',
+      label: 'Offset',
+      type: 'i16',
+      access: 'volatile',
+      consent: 'open',
+      min: -100,
+      step: 5,
+      visible_if: { setting: 3, op: 'in', value: [2, 4] },
+    }
+    expect(decodeValue(s, encodeValue(s, [-10]))).toEqual([-10])
+    expect(() => encodeValue(s, [-9])).toThrow('Invalid Offset')
+    expect(visible(s, { 3: [4] })).toBe(true)
+    expect(visible(s, {})).toBe(false)
+    expect(supported({ ...s, consent: 'other' } as unknown as Setting)).toBe(false)
   })
 })
