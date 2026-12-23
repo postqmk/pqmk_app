@@ -94,6 +94,14 @@ npm run build        # type-check and production build
 Open `/?simulate=keymap` for VIA or `/?simulate=pqp` for PQP. For a particular page, try
 `/?simulate=power&protocol=pqp`. Both simulators run only in development and confirm automatically.
 
+To include the R87 Pro firmware integration test, build `royal_kludge/r87pro_tri_mode:pqp` in the firmware
+checkout and run the following command with `uv` installed. It exercises the compiled ARM firmware with the
+firmware’s Linker harness, simulated EEPROM and a simulated confirmation chord.
+
+```sh
+PQP_TEST_FIRMWARE=../pqmk-pqp npm run test:unit -- --run
+```
+
 ## License
 
 The PQMK configurator is licensed under the [GNU General Public License](LICENSE), version 2 or,
