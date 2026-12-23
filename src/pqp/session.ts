@@ -7,6 +7,14 @@ import { supported, encodeValue, decodeValue, type Setting } from './settings'
 
 export type Progress = { action: string; ready: boolean } | null
 export type SettingAction = 'get' | 'set' | 'save' | 'revert'
+export interface Power {
+  host: number
+  profile: number
+  battery: number | null
+  level: number
+  charge: number
+  wake: number
+}
 
 export function sameBytes(a: Uint8Array, b: Uint8Array) {
   return a.length === b.length && a.every((v, i) => v === b[i])
@@ -83,6 +91,7 @@ export class Session {
   private async consent(
     action: string,
     run: (ask: () => void) => Promise<void>,
+    hostChange = false,
   ) {
     this.progress({ action, ready: false })
     try {
@@ -91,7 +100,7 @@ export class Session {
       await run(() => this.progress({ action, ready: true }))
       this.cooldown = Date.now() + 2050
     } catch (error) {
-      if (error instanceof Error && error.message === 'LOCKED')
+      if (!hostChange && error instanceof Error && error.message === 'LOCKED')
         throw Error('The keyboard refused confirmation. Check that key lighting is on.')
       if (error instanceof Error && error.message === 'CANCELLED')
         throw Error('Cancelled on the keyboard')
@@ -119,6 +128,7 @@ export class Session {
     return this.consent(
       action,
       (ask) => this.client.confirm(cmd, ask, prefix),
+      cmd === 'select_host',
     )
   }
   resetMap() {
@@ -144,6 +154,40 @@ export class Session {
       }
       return decodeValue(s, await this.client.read(action, prefix))
     })
+  }
+
+  power(): Promise<Power> {
+    return this.queue.run(async () => {
+      if (!this.has('power')) throw Error('Power information unavailable')
+      const data = await this.client.read('power')
+      if (data.length !== 6) throw Error('Invalid power reply')
+      return {
+        host: data[0]!,
+        profile: data[1]!,
+        battery: data[2]! <= 100 ? data[2]! : null,
+        level: data[3]!,
+        charge: data[4]!,
+        wake: data[5]!,
+      }
+    })
+  }
+  selectHost(host: number, profile: number, pair: boolean) {
+    if (
+      ![2, 3, 4].includes(host) ||
+      !Number.isInteger(profile) ||
+      profile < 0 ||
+      profile > (host === 3 ? 2 : 0) ||
+      (pair && host === 2)
+    )
+      throw Error('Invalid host selection')
+    const target = host === 3 ? 'Bluetooth ' + (profile + 1) : host === 4 ? '2.4 GHz' : 'USB'
+    return this.queue.run(() =>
+      this.confirm(
+        'select_host',
+        (pair ? 'Pair ' : 'Switch to ') + target,
+        Uint8Array.of(host, profile, +pair),
+      ),
+    )
   }
 
   info(): Promise<SuperLumiInfo> {

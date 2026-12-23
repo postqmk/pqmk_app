@@ -26,6 +26,11 @@ A dongle with different USB IDs can use the keyboard’s VIA definition.
   Save and Revert. Brightness and the value channel of HSV share one byte.
 - **Scripts** compiles SuperLumi source and uploads compiled `.slb` files. On PQP, keeping a script after restart
   requires a second confirmation after the script starts.
+- **Power** appears on boards advertising PQP power status. Refresh reads the current host, retained Bluetooth
+  slot, last battery sample, charge state, power state and last wake reason. The sample can be stale on USB.
+  The sleep timer applies until restart. Switching or pairing closes the session. Pairing can replace a bond.
+  The R87 Pro selector can veto a change. On the Sink87G the override lasts until the next switch change or
+  restart. Return to USB with Fn + 5 to configure it again.
 - **Settings** shows keyboard details, keymap reset when available, VIA definition controls and additional PQP
   controls such as tapping term and board-specific indicators.
 
@@ -86,7 +91,8 @@ npm run format       # Prettier
 npm run build        # type-check and production build
 ```
 
-Open `/?simulate=keymap` for VIA or `/?simulate=pqp` for PQP. Both simulators run only in development and confirm automatically.
+Open `/?simulate=keymap` for VIA or `/?simulate=pqp` for PQP. For a particular page, try
+`/?simulate=power&protocol=pqp`. Both simulators run only in development and confirm automatically.
 
 ## License
 

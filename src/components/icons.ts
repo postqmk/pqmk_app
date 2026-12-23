@@ -16,6 +16,7 @@ export const ICONS = {
   ccw: 'M4 12a8 8 0 1 0 2.3-5.7 M4 4v4h4',
   press: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16 M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
   cw: 'M20 12a8 8 0 1 1-2.3-5.7 M20 4v4h-4',
+  power: 'M3 6h15v12H3z M21 10v4 M6 9v6 M9 9v6 M12 9v6',
   usb: 'M9 3h6v5H9z M7 8h10v6a5 5 0 0 1-10 0z M12 19v2',
   close: 'M6 6l12 12 M18 6L6 18',
   download: 'M12 5v13 M6 12l6 6 6-6 M5 21h14',

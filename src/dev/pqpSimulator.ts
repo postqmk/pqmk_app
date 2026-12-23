@@ -16,6 +16,7 @@ export class PqpSimulator implements DeviceTransport {
   private pending?: () => void
   private token = 0
   private polls = 0
+  power = [2, 1, 73, 0, 1, 1]
   private live = new Map<number, number[]>([
     [301, [1, 0]],
     [302, [120]],
@@ -166,6 +167,13 @@ export class PqpSimulator implements DeviceTransport {
       case 1026:
         return wait(() => {
           this.script = new Uint8Array()
+        })
+      case 1280:
+        return reply(this.power)
+      case 1281:
+        return wait(() => {
+          this.power[0] = data[0]!
+          if (data[0] === 3) this.power[1] = data[1]!
         })
       default:
         return reply([], 1)

@@ -64,7 +64,7 @@ describe('PQP and VIA', () => {
     expect(map.dirty).toBe(false)
     await map.load()
     expect(map.keycodeAt(0, 0, 0)).toBe(0x1234)
-    await expect(session.readMap()).rejects.toThrow('Disconnected')
+    await expect(session.power()).rejects.toThrow('Disconnected')
   })
   it('falls back on silence only for the initial HELLO', async () => {
     const legacy = new SimulatedKeyboard()
@@ -224,6 +224,33 @@ describe('PQP edits', () => {
   })
 })
 describe('Connection, power and settings', () => {
+  it('shows only a verified prompt and serializes host changes with status reads', async () => {
+    const sim = new PqpSimulator(1)
+    sim.power = [2, 2, 255, 1, 255, 4]
+    await sim.open()
+    const progress: Progress[] = []
+    const session = (await Session.connect(
+      sim,
+      (p) => progress.push(p),
+      () => true,
+    ))!
+    expect(await session.power()).toEqual({
+      host: 2,
+      profile: 2,
+      battery: null,
+      level: 1,
+      charge: 255,
+      wake: 4,
+    })
+    expect(() => session.selectHost(2, 0, true)).toThrow('Invalid host selection')
+    expect(() => session.selectHost(4, 1, false)).toThrow('Invalid host selection')
+    expect(() => session.selectHost(3, 3, false)).toThrow('Invalid host selection')
+    const spy = vi.spyOn(sim, 'exchange')
+    const [, state] = await Promise.all([session.selectHost(3, 1, true), session.power()])
+    expect(Array.from(spy.mock.calls[0]![0].subarray(8, 11))).toEqual([3, 1, 1])
+    expect(progress.map((p) => p?.ready)).toEqual([false, true, undefined])
+    expect(state).toMatchObject({ host: 3, profile: 1 })
+  })
   it('handles volatile and persistent settings using their advertised types', async () => {
     const session = await connected()
     const sleep = session.sub(5)!.settings![0]!

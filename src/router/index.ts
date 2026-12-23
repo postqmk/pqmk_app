@@ -15,6 +15,12 @@ const router = createRouter({
       meta: { keyboard: true },
     },
     {
+      path: '/power',
+      name: 'power',
+      component: () => import('@/views/PowerView.vue'),
+      meta: { keyboard: true },
+    },
+    {
       path: '/lighting',
       name: 'lighting',
       component: () => import('@/views/LightingView.vue'),
@@ -51,6 +57,7 @@ router.beforeEach((to) => {
     !connection.pqp?.sub(3)?.settings?.length
   )
     return { name: 'keymap' }
+  if (to.name === 'power' && !connection.pqp?.has('power')) return { name: 'keymap' }
 })
 
 export default router
