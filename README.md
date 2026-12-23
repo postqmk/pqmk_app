@@ -110,6 +110,28 @@ Use `npm run dev -- --mode showcase` to preview them locally.
 
 The default `npm run build` omits the links. Both builds write to `dist/` and work on any hostname.
 
+## Serving the configurator with nginx
+
+Deploy the contents of `dist/` from either build to the site root. For a configurator hosted at `/`,
+add these directives to the HTTPS `server` block. Adjust `root` to the directory containing `index.html`.
+
+```nginx
+root /srv/pqmk;
+index index.html;
+
+location /assets/ {
+    try_files $uri =404;
+}
+
+location / {
+    try_files $uri $uri/ /index.html;
+}
+```
+
+Vue Router uses HTML5 history. Opening or refreshing `/scripts` or `/settings` loads `index.html` so Vue can
+handle the URL. Missing files under `/assets/` still return 404. Routes that require a keyboard, such as
+`/keymap`, redirect to the connection screen until the keyboard is ready.
+
 ## License
 
 The PQMK configurator is licensed under the [GNU General Public License](LICENSE), version 2 or,
