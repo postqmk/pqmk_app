@@ -66,6 +66,14 @@ describe('PQP and VIA', () => {
     expect(map.keycodeAt(0, 0, 0)).toBe(0x1234)
     await expect(session.power()).rejects.toThrow('Disconnected')
   })
+  it('matches blobs by subsystem, ID and firmware format', async () => {
+    const session = await connected()
+    const rules = session.blob(8, 0)!
+    expect(rules.format).toBe('volatile-rules-v1')
+    rules.format = 'slb'
+    expect(session.blob(8, 0)).toBeUndefined()
+    expect(session.writable(4, 0)).toBe(true)
+  })
   it('falls back on silence only for the initial HELLO', async () => {
     const legacy = new SimulatedKeyboard()
     vi.spyOn(legacy, 'exchange').mockRejectedValueOnce(new TimeoutError())
@@ -205,6 +213,27 @@ describe('PQP edits', () => {
     await expect(session.writeMap(1, new Uint8Array(351))).rejects.toThrow('Staged content differs')
     expect(progress.some((p) => p?.ready)).toBe(false)
     expect(progress.at(-1)).toBeNull()
+  })
+  it.each([
+    [undefined, 2000],
+    [{ timeoutMs: 60000, cooldownMs: 3750 }, 3750],
+  ] as const)('waits for the confirmation cooldown with timing %j', async (timing, cooldown) => {
+    const sim = new PqpSimulator(0)
+    sim.timing = timing
+    const session = await connected(sim)
+    vi.useFakeTimers()
+    try {
+      await session.resetMap()
+      const exchange = vi.spyOn(sim, 'exchange')
+      const next = session.resetMap()
+      await vi.advanceTimersByTimeAsync(cooldown - 1)
+      expect(exchange).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(101)
+      await next
+      expect(exchange).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
   it('checks the running script before separate save confirmation', async () => {
     const session = await connected()

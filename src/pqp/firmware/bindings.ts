@@ -211,4 +211,11 @@ export const commands = {
     "*"
   ]
 } as const
+export const blobFormats = {
+  "2:0": "map-v1",
+  "2:1": "via-macros",
+  "2:2": "map-macros-v1",
+  "4:0": "slb",
+  "8:0": "volatile-rules-v1"
+} as const
 export const status = ["OK", "UNSUPPORTED", "BAD_REQUEST", "BUSY", "PENDING", "CANCELLED", "LOCKED", "NO_STORAGE", "FAILED"] as const

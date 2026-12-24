@@ -1,6 +1,6 @@
 import { Mutex, PACKET_SIZE, TimeoutError, type Transport } from '@/hid/transport'
 import { VM_ERRORS, type SuperLumiInfo } from '@/superlumi/protocol'
-import { commands } from './firmware/bindings'
+import { blobFormats, commands } from './firmware/bindings'
 import { Client, type Command } from './firmware/client'
 import { physicalLayout, type Description } from './description'
 import { supported, encodeValue, decodeValue, type Setting } from './settings'
@@ -71,7 +71,9 @@ export class Session {
     )
   }
   blob(sub: number, id: number) {
-    const format = sub === 2 ? ['map-v1', 'via-macros', 'map-macros-v1'][id] : 'slb'
+    const key = `${sub}:${id}`
+    const format = blobFormats[key as keyof typeof blobFormats]
+    if (!format) return
     return this.sub(sub)?.blobs?.find((b) => b.id === id && b.format === format && b.read)
   }
   writable(sub: number, id: number) {
@@ -98,7 +100,8 @@ export class Session {
       const delay = this.cooldown - Date.now()
       if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay))
       await run(() => this.progress({ action, ready: true }))
-      this.cooldown = Date.now() + 2050
+      const { cooldownMs } = this.client
+      this.cooldown = cooldownMs ? Date.now() + cooldownMs + 50 : 0
     } catch (error) {
       if (!hostChange && error instanceof Error && error.message === 'LOCKED')
         throw Error('The keyboard refused confirmation. Check that key lighting is on.')

@@ -16,6 +16,7 @@ export class PqpSimulator implements DeviceTransport {
   private pending?: () => void
   private token = 0
   private polls = 0
+  timing?: { timeoutMs: number; cooldownMs: number }
   power = [2, 1, 73, 0, 1, 1]
   private live = new Map<number, number[]>([
     [301, [1, 0]],
@@ -72,7 +73,11 @@ export class PqpSimulator implements DeviceTransport {
       this.pending = apply
       this.token = view.getUint32(data.length - 4, true)
       this.polls = 0
-      return reply([], 4)
+      if (!this.timing) return reply([], 4)
+      const timing = new DataView(new ArrayBuffer(8))
+      timing.setUint32(0, this.timing.timeoutMs, true)
+      timing.setUint32(4, this.timing.cooldownMs, true)
+      return reply(new Uint8Array(timing.buffer), 4)
     }
     const id = data[0]! * 256 + data[1]!
     switch (p[4]! * 256 + p[5]!) {
@@ -88,7 +93,7 @@ export class PqpSimulator implements DeviceTransport {
           next >> 8,
           entries.length,
           5,
-          ...entries.flatMap((s) => [s.id, ...s.version, 0, 0]),
+          ...entries.flatMap((s) => [s.id, ...s.version, s.capabilities, s.capabilities >> 8]),
         ])
       }
       case 2:

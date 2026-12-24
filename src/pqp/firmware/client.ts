@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Supply one report exchange that filters unrelated input using accepts.
-import { commands, status } from './bindings.ts'
+import { blobFormats, commands, status } from './bindings.ts'
 
 export type Exchange = (
     report: Uint8Array,
@@ -33,8 +33,10 @@ export class Client {
     private outstanding = new Set<number>()
     private digest = new Uint8Array(12)
     private chunk = 0
+    private formats?: Map<string, string>
     window = 1
     capacity = 0
+    cooldownMs = 2000
 
     constructor(exchange: Exchange, size: number) {
         this.exchange = exchange
@@ -77,6 +79,8 @@ export class Client {
 
     async discover() {
         this.directory.clear()
+        this.cooldownMs = 2000
+        this.formats = undefined
         const hello = await this.read('hello')
         if (
             hello.length !== 22 ||
@@ -124,8 +128,21 @@ export class Client {
         return this.directory
     }
 
+    private async checkBlob(sub: number, id: number) {
+        if (!sub) return
+        if (this.directory.get(sub)?.version[0] !== 1)
+            throw Error('Unsupported blob subsystem')
+        const key = `${sub}:${id}`
+        const expected = blobFormats[key as keyof typeof blobFormats]
+        if (!expected) return
+        if (!this.formats) await this.describe()
+        if (this.formats?.get(key) !== expected)
+            throw Error('Incompatible blob format')
+    }
+
     async blob(sub: number, id: number) {
         if (!this.chunk) throw Error('Call discover first')
+        await this.checkBlob(sub, id)
         const info = await this.read('blob_info', Uint8Array.of(sub, id))
         if (info.length < 10) throw Error('Short blob header')
         const size = view(info).getUint32(0, true),
@@ -155,8 +172,12 @@ export class Client {
         const data = new Uint8Array(prefix.length + 4)
         data.set(prefix)
         data.set(token, prefix.length)
-        if (!(await this.request(cmd, data)).pending)
-            throw Error('Expected physical confirmation')
+        const { pending, payload } = await this.request(cmd, data)
+        if (!pending) throw Error('Expected physical confirmation')
+        if (payload.length && payload.length !== 8)
+            throw Error('Invalid confirmation timing. Do not confirm.')
+        const timeoutMs = payload.length ? view(payload).getUint32(0, true) : 30000
+        this.cooldownMs = payload.length ? view(payload).getUint32(4, true) : 2000
         if (expected) {
             const { bytes } = await this.blob(0, 1)
             if (
@@ -166,7 +187,9 @@ export class Client {
                 throw Error('Staged content differs. Do not confirm.')
         }
         let asked = false
-        for (let poll = 0; poll < 350; ++poll) {
+        // Leave five seconds for the keyboard to report its final status.
+        const polls = Math.ceil(timeoutMs / 100) + 50
+        for (let poll = 0; poll < polls; ++poll) {
             const reply = await this.request('confirm_status', token)
             if (!reply.pending) return
             if (!asked && reply.payload[0] === 1) {
@@ -175,7 +198,7 @@ export class Client {
             }
             await new Promise((resolve) => setTimeout(resolve, 100))
         }
-        throw Error('Confirmation timed out')
+        throw Error('Confirmation status unknown. Do not confirm or retry.')
     }
 
     async upload(
@@ -186,7 +209,8 @@ export class Client {
     ) {
         if (!data.length || data.length > Math.min(this.capacity, 65535))
             throw Error('Invalid upload length')
-        const bytes = data.slice()
+        const bytes = Uint8Array.from(data)
+        await this.checkBlob(sub, id)
         await this.read(
             'blob_begin',
             Uint8Array.of(sub, id, bytes.length, bytes.length >> 8),
@@ -264,6 +288,16 @@ export class Client {
             )
         )
             throw Error('Incompatible description')
+        const formats = new Map<string, string>()
+        for (const entry of doc.subsystems) {
+            if (entry.version[0] !== 1) continue
+            for (const blob of entry.blobs ?? []) {
+                const key = `${entry.id}:${blob.id}`
+                if (formats.has(key)) throw Error('Duplicate blob')
+                formats.set(key, blob.format)
+            }
+        }
+        this.formats = formats
         return doc
     }
 }

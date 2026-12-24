@@ -66,7 +66,7 @@ The checked-in TypeScript client and command bindings come from the firmware. Af
 `pqp` keymap, refresh the client and the development simulator’s description from the same checkout.
 
 ```sh
-firmware=../pqmk-pqp
+firmware=../pqmk_firmware
 cp "$firmware/data/pqp/client.ts" "$firmware/data/pqp/bindings.ts" src/pqp/firmware/
 cp "$firmware/.build/obj_royal_kludge_r87pro_tri_mode_pqp/src/pqp_meta.json" src/dev/r87-pqp.json
 ```
@@ -99,7 +99,7 @@ checkout and run the following command with `uv` installed. It exercises the com
 firmware’s Linker harness, simulated EEPROM and a simulated confirmation chord.
 
 ```sh
-PQP_TEST_FIRMWARE=../pqmk-pqp npm run test:unit -- --run
+PQP_TEST_FIRMWARE=../pqmk_firmware npm run test:unit -- --run
 ```
 
 ## Showcase mode
