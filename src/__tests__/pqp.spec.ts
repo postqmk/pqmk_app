@@ -254,7 +254,9 @@ describe('Connection, power and settings', () => {
   it('handles volatile and persistent settings using their advertised types', async () => {
     const session = await connected()
     const sleep = session.sub(5)!.settings![0]!
-    expect(await session.setting(5, sleep, 'set', [600000])).toEqual([600000])
+    const max = sleep.max!
+    expect(await session.setting(5, sleep, 'set', [max])).toEqual([max])
+    expect(() => session.setting(5, sleep, 'set', [max + 1])).toThrow('Invalid Idle sleep')
     expect(() => session.setting(5, sleep, 'save', [1000])).toThrow('Unsupported setting')
     expect(() => session.setting(5, sleep, 'set', [999])).toThrow('Invalid Idle sleep')
     const brightness = session.sub(3)!.settings![1]!
