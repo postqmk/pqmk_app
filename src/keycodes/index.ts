@@ -552,7 +552,8 @@ export function parseKeycode(input: string, context: KeycodeContext = {}): numbe
     const innerMods = (inner >> 8) & 0x1f
     if (innerMods && (innerMods & MOD.RIGHT) !== (wrapper & MOD.RIGHT))
       throw new KeycodeParseError('Left and right modifiers can’t be mixed')
-    return QK.MODS | ((innerMods | wrapper) << 8) | (inner & 0xff)
+    // QK_MODS is the range start. Its 0x0100 bit would add Ctrl.
+    return inner | (wrapper << 8)
   }
   throw new KeycodeParseError(`Unknown function ${fn}()`)
 }
@@ -611,7 +612,7 @@ export function pickerCategories(options: PickerOptions): PickerCategory[] {
         ...[MOD.CTRL, MOD.SHIFT, MOD.ALT, MOD.GUI, 0x07, 0x0f].map((m) =>
           pick(QK.ONE_SHOT_MOD | m, ctx, `OS ${modsToHuman(m)}`),
         ),
-        ...[0x0f, 0x07].map((m) => pick(QK.MODS | (m << 8), ctx, modsToHuman(m))),
+        ...[0x0f, 0x07].map((m) => pick(m << 8, ctx, modsToHuman(m))),
         ...[
           'QK_CAPS_WORD_TOGGLE',
           'QK_GRAVE_ESCAPE',

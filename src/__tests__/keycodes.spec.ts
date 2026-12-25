@@ -31,7 +31,11 @@ describe('keycodeToString / parseKeycode', () => {
     [0x4129, 'LT(1, KC_ESC)'],
     [0x2104, 'MT(MOD_LCTL, KC_A)'],
     [0x3304, 'MT(MOD_RCTL|MOD_RSFT, KC_A)'],
+    [0x0204, 'LSFT(KC_A)'],
     [0x0304, 'LSFT(LCTL(KC_A))'],
+    [0x0807, 'LGUI(KC_D)'],
+    [0x0a07, 'LGUI(LSFT(KC_D))'],
+    [0x1404, 'RALT(KC_A)'],
     [0x5222, 'MO(2)'],
     [0x5261, 'TG(1)'],
     [0x5200, 'TO(0)'],
@@ -50,7 +54,7 @@ describe('keycodeToString / parseKeycode', () => {
     [0x7853, 'RM_CLR'],
   ]
 
-  it.each(cases)('0x%s is %s and back', (code, name) => {
+  it.each(cases)('round-trips %i as %s', (code, name) => {
     expect(keycodeToString(code)).toBe(name)
     expect(parseKeycode(name)).toBe(code)
   })
