@@ -3,7 +3,7 @@
  * and SuperLumi commands from memory, so the pages can be tried without a keyboard. Not part of production builds.
  */
 import { padPacket, type DeviceTransport, type ReplyFilter } from '@/hid/transport'
-import { parseKeycode } from '@/keycodes'
+import { KEYCODES_VERSION_BCD, parseKeycode } from '@/keycodes'
 import { buildLayout, type ViaDefinition } from '@/via/definition'
 import r87 from '@/definitions/royal_kludge_r87pro_tri_mode.json'
 
@@ -27,10 +27,15 @@ const FN: Record<string, string> = {
   '0,10': 'KC_MUTE',
   '0,11': 'KC_VOLD',
   '0,12': 'KC_VOLU',
+  '0,14': 'RM_EDIT',
+  '1,1': 'RM_SLT1',
+  '1,2': 'RM_SLT2',
+  '1,3': 'RM_SLT3',
   '1,13': 'RM_TOGG',
   '2,1': 'BT_PRF1',
   '2,2': 'BT_PRF2',
   '2,3': 'BT_PRF3',
+  '2,4': 'RM_CLR',
   '2,10': 'QK_KB_0',
   '3,12': 'QK_KB_1',
   '4,5': 'NK_TOGG',
@@ -113,7 +118,7 @@ export class SimulatedKeyboard implements DeviceTransport {
         if (p[1] === 0x01) put32(Math.floor(performance.now()))
         else if (p[1] === 0x02) put32(this.layoutOptions)
         else if (p[1] === 0x04) put32(0)
-        else if (p[1] === 0x06) put32(9)
+        else if (p[1] === 0x06) put32(KEYCODES_VERSION_BCD)
         else r[0] = 0xff
         break
       case 0x03:

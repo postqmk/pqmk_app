@@ -5,7 +5,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { PqpSimulator } from '@/dev/pqpSimulator'
 import { SIMULATED_DEVICE, SimulatedKeyboard } from '@/dev/simulator'
 import { TimeoutError, WebHidTransport } from '@/hid/transport'
-import { parseKeycode } from '@/keycodes'
+import { KEYCODES_VERSION, keycodesVersionString, parseKeycode } from '@/keycodes'
 import { decodeMap, encodeMap, physicalLayout } from '@/pqp/description'
 import { Session, type Progress } from '@/pqp/session'
 import { decodeValue, encodeValue, supported, visible, type Setting } from '@/pqp/settings'
@@ -65,6 +65,20 @@ describe('PQP and VIA', () => {
     await map.load()
     expect(map.keycodeAt(0, 0, 0)).toBe(0x1234)
     await expect(session.power()).rejects.toThrow('Disconnected')
+  })
+  it('exports the simulated R87 Pro slot keys identically over PQP and VIA', async () => {
+    const c = useConnectionStore()
+    const map = useKeymapStore()
+    for (const sim of [new PqpSimulator(0), new SimulatedKeyboard()]) {
+      await c.connect(SIMULATED_DEVICE, sim)
+      expect(c.error).toBeNull()
+      const version = c.pqp?.doc.keymap.version ?? keycodesVersionString(c.keycodesVersion!)
+      expect(version).toBe(KEYCODES_VERSION)
+      const fn = map.exportLayout().layers[1]!
+      expect(fn[14]).toBe('RM_EDIT')
+      expect(fn.slice(18, 21)).toEqual(['RM_SLT1', 'RM_SLT2', 'RM_SLT3'])
+      expect(fn[38]).toBe('RM_CLR')
+    }
   })
   it('matches blobs by subsystem, ID and firmware format', async () => {
     const session = await connected()
@@ -191,9 +205,11 @@ describe('PQP edits', () => {
     const layout = map.exportLayout()
     delete layout.pqp
     layout.layers[0]![0] = 'Bat?'
+    layout.layers[0]![1] = 'Slot_1'
+    layout.layers[0]![2] = 'Edit'
     await map.importLayout(layout)
     expect(map.keycodeAt(0, 0, 0)).toBe(0x7e01)
-    expect(map.exportLayout().layers[0]![0]).toBe('QK_KB_1')
+    expect(map.exportLayout().layers[0]!.slice(0, 3)).toEqual(['QK_KB_1', 'QK_KB_3', 'QK_KB_6'])
   })
   it('never prompts for changed staging content', async () => {
     const sim = new PqpSimulator(1)
