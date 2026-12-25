@@ -43,7 +43,13 @@ describe('keycodeToString / parseKeycode', () => {
     [0x7c00, 'QK_BOOT'],
     [0x7793, 'BT_PRF1'],
     [0x7842, 'RM_TOGG'],
+    [0x784f, 'RM_SLT1'],
+    [0x7850, 'RM_SLT2'],
+    [0x7851, 'RM_SLT3'],
+    [0x7852, 'RM_EDIT'],
+    [0x7853, 'RM_CLR'],
   ]
+
   it.each(cases)('0x%s is %s and back', (code, name) => {
     expect(keycodeToString(code)).toBe(name)
     expect(parseKeycode(name)).toBe(code)
@@ -94,6 +100,14 @@ describe('legends', () => {
 })
 
 describe('picker', () => {
+  it('finds the slot controls in Lighting by alias and description', () => {
+    const cats = pickerCategories({ layerCount: 1, macroCount: 0, lighting: true })
+    const lighting = cats.filter((c) => c.id === 'lighting')
+    expect(searchKeycodes(lighting, 'rm_slt').map((k) => k.code)).toEqual([0x784f, 0x7850, 0x7851])
+    expect(searchKeycodes(lighting, 'save slot').map((k) => k.code)).toEqual([0x7852])
+    expect(searchKeycodes(lighting, 'clear slot').map((k) => k.code)).toEqual([0x7853])
+  })
+
   it('offers layer keys for each layer, and finds keycodes by name', () => {
     const cats = pickerCategories({ layerCount: 3, macroCount: 2, lighting: true })
     const layers = cats.find((c) => c.id === 'layers')!

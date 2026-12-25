@@ -2,8 +2,8 @@
 
 import type { KeycodeRange, KeycodeSpecEntry } from './types'
 
-export const KEYCODES_VERSION = '0.0.9'
-export const KEYCODES_VERSION_BCD = 0x00000009
+export const KEYCODES_VERSION = '0.0.10'
+export const KEYCODES_VERSION_BCD = 0x00000010
 
 export const KEYCODE_RANGES: KeycodeRange[] = [
   {
@@ -847,6 +847,11 @@ export const KEYCODE_SPEC: KeycodeSpecEntry[] = [
   {"code": 30796, "key": "QK_RGB_MATRIX_SPEED_DOWN", "group": "rgb_matrix", "label": "RGB Matrix Speed Down", "aliases": ["RM_SPDD"]},
   {"code": 30797, "key": "QK_RGB_MATRIX_FLAG_NEXT", "group": "rgb_matrix", "label": "RGB Matrix Flag Next", "aliases": ["RM_FLGN"]},
   {"code": 30798, "key": "QK_RGB_MATRIX_FLAG_PREVIOUS", "group": "rgb_matrix", "label": "RGB Matrix Flag Previous", "aliases": ["RM_FLGP"]},
+  {"code": 30799, "key": "QK_RGB_MATRIX_SLOT_1", "group": "rgb_matrix", "label": "RGB Matrix Slot 1", "aliases": ["RM_SLT1"]},
+  {"code": 30800, "key": "QK_RGB_MATRIX_SLOT_2", "group": "rgb_matrix", "label": "RGB Matrix Slot 2", "aliases": ["RM_SLT2"]},
+  {"code": 30801, "key": "QK_RGB_MATRIX_SLOT_3", "group": "rgb_matrix", "label": "RGB Matrix Slot 3", "aliases": ["RM_SLT3"]},
+  {"code": 30802, "key": "QK_RGB_MATRIX_SLOT_EDIT", "group": "rgb_matrix", "label": "RGB Matrix Edit or Save Slot", "aliases": ["RM_EDIT"]},
+  {"code": 30803, "key": "QK_RGB_MATRIX_SLOT_CLEAR", "group": "rgb_matrix", "label": "RGB Matrix Clear Slot While Editing", "aliases": ["RM_CLR"]},
   {"code": 31744, "key": "QK_BOOTLOADER", "group": "quantum", "label": "Bootloader", "aliases": ["QK_BOOT"]},
   {"code": 31745, "key": "QK_REBOOT", "group": "quantum", "label": "Reboot", "aliases": ["QK_RBT"]},
   {"code": 31746, "key": "QK_DEBUG_TOGGLE", "group": "quantum", "label": "Toggle Debug", "aliases": ["DB_TOGG"]},
