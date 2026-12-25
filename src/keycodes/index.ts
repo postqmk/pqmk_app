@@ -8,6 +8,11 @@ import type { KeycodeSpecEntry } from './types'
 export type { KeycodeSpecEntry } from './types'
 export { KEYCODES_VERSION, KEYCODES_VERSION_BCD } from './spec.generated'
 
+// VIA reports the firmware keycode version as packed decimal MM.mm.pppp.
+export function keycodesVersionString(v: number): string {
+  return [(v >>> 24) & 0xff, (v >>> 16) & 0xff, v & 0xffff].map((n) => n.toString(16)).join('.')
+}
+
 function rangeStart(define: string): number {
   const range = KEYCODE_RANGES.find((r) => r.define === define)
   if (!range) throw new Error(`Unknown keycode range ${define}`)

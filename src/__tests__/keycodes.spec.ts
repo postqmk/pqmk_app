@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  KEYCODES_VERSION,
+  KEYCODES_VERSION_BCD,
   QK,
+  keycodesVersionString,
   joinTapHold,
   keyLegend,
   keycodeToString,
@@ -10,6 +13,14 @@ import {
   searchKeycodes,
   splitTapHold,
 } from '@/keycodes'
+
+describe('VIA keycode versions', () => {
+  it('decodes each packed decimal field', () => {
+    expect(keycodesVersionString(0x00000010)).toBe('0.0.10')
+    expect(keycodesVersionString(0x12340567)).toBe('12.34.567')
+    expect(keycodesVersionString(KEYCODES_VERSION_BCD)).toBe(KEYCODES_VERSION)
+  })
+})
 
 describe('keycodeToString / parseKeycode', () => {
   const cases: [number, string][] = [

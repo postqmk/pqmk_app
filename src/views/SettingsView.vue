@@ -8,7 +8,7 @@ import DeviceSwitcher from '@/components/DeviceSwitcher.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ThemePicker from '@/components/ThemePicker.vue'
 import { forgetDefinition, isBundled, readDefinitionFile } from '@/definitions'
-import { KEYCODES_VERSION, KEYCODES_VERSION_BCD } from '@/keycodes'
+import { KEYCODES_VERSION, keycodesVersionString } from '@/keycodes'
 import { ProjectLinks } from '@/showcase'
 import { deviceLabel, hex4, useConnectionStore } from '@/stores/connection'
 import { useKeymapStore } from '@/stores/keymap'
@@ -24,9 +24,12 @@ const router = useRouter()
 
 const confirmReset = ref(false)
 
-function bcd(v: number): string {
-  return `${(v >>> 24) & 0xff}.${(v >>> 16) & 0xff}.${v & 0xffff}`
-}
+const firmwareKeycodes = computed(() => {
+  if (connection.pqp) return connection.pqp.doc.keymap.version
+  return connection.keycodesVersion === null
+    ? null
+    : keycodesVersionString(connection.keycodesVersion)
+})
 
 const rows = computed(() => {
   const d = connection.device
@@ -40,12 +43,12 @@ const rows = computed(() => {
   ]
   if (connection.pqp) {
     const doc = connection.pqp.doc
-    list.push(['Board', doc.keyboard.path], ['Keycodes', doc.keymap.version])
+    list.push(['Board', doc.keyboard.path])
     if (doc.confirm_legends?.length) list.push(['Confirm keys', doc.confirm_legends.join(' + ')])
   }
   if (connection.firmwareVersion !== null)
     list.push(['Firmware version (VIA)', `0x${connection.firmwareVersion.toString(16)}`])
-  if (connection.keycodesVersion !== null) list.push(['Keycodes', bcd(connection.keycodesVersion)])
+  if (firmwareKeycodes.value) list.push(['Keycodes', firmwareKeycodes.value])
   list.push(['Layers', String(keymap.layerCount)])
   list.push([
     'SuperLumi',
@@ -58,11 +61,6 @@ const rows = computed(() => {
   return list
 })
 
-const keycodesMismatch = computed(() =>
-  connection.pqp
-    ? connection.pqp.doc.keymap.version !== KEYCODES_VERSION
-    : connection.keycodesVersion !== null && connection.keycodesVersion !== KEYCODES_VERSION_BCD,
-)
 const bundled = computed(() =>
   connection.viaDefinition ? isBundled(connection.viaDefinition) : false,
 )
@@ -141,10 +139,10 @@ async function disconnect() {
             <dd>{{ value }}</dd>
           </template>
         </dl>
-        <p v-if="keycodesMismatch" class="body-small warn">
-          The firmware uses keycodes
-          {{ connection.pqp?.doc.keymap.version ?? bcd(connection.keycodesVersion ?? 0) }}; this app
-          knows {{ KEYCODES_VERSION }}. Newer keycodes show as numbers.
+        <p v-if="firmwareKeycodes && firmwareKeycodes !== KEYCODES_VERSION" class="body-small warn">
+          The firmware uses keycodes {{ firmwareKeycodes }} and this app uses
+          {{ KEYCODES_VERSION }}. Some keycodes may appear as numbers or be unavailable on this
+          keyboard.
         </p>
       </section>
 
